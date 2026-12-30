@@ -43,6 +43,7 @@ export const fiberDataSchema: z.ZodType<FiberData> = z.lazy(() =>
     id: z.string(),
     displayName: z.string(),
     key: z.string().nullable(),
+    parentId: z.string().nullable().optional(),
     child: fiberDataSchema.nullable(),
     sibling: fiberDataSchema.nullable(),
     return: fiberDataSchema.nullable(),

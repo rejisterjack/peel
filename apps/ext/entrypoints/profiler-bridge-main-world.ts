@@ -10,14 +10,14 @@
  * Ported from react-perf-profiler/apps/ext/entrypoints/bridge.content/index.ts
  * and adapted to WXT's recommended injectScript pattern (cross-browser).
  *
- * Limitation: requires React running in development mode (the global hook is
- * stripped from production builds by React itself).
+ * Requires a global React DevTools hook registered before React initializes.
  */
 
 import type {
   FiberRoot,
   ReactDevToolsHook,
 } from "@/lib/profiler/reactInternals";
+import { snapshotFibers } from "@/lib/profiler/snapshot";
 import type { FiberData } from "@/lib/profiler/types";
 import {
   parseFiberRoot,
@@ -39,8 +39,8 @@ export default defineUnlistedScript(() => {
   let reactVersion: string | undefined;
 
   // Session token — learned from the ISOLATED content script's first message
-  // and echoed back on every message we send. Prevents a malicious page from
-  // spoofing START/STOP commands even if it knows the source string.
+  // and echoed back on every message we send. This separates sessions,
+  // but page scripts can also observe window messages.
   let sessionToken: string | null = null;
 
   // Batch accumulator
@@ -55,9 +55,6 @@ export default defineUnlistedScript(() => {
     string,
     { propsHash: string; duration: number }
   > | null = null;
-  let lastCommitId: string | null = null;
-  const deltaModeEnabled = true;
-  let isFirstCommit = true;
   let incrementalDiffingEnabled = true;
   let sourceCorrelationEnabled = true;
 
@@ -68,10 +65,7 @@ export default defineUnlistedScript(() => {
   };
 
   let renderCauseTrackingEnabled = true;
-  let previousCommitFibers: Map<
-    string,
-    { memoizedProps: Record<string, unknown>; memoizedState: unknown }
-  > | null = null;
+  let previousCommitFibers: Map<string, Record<string, unknown>> | null = null;
 
   // Targeted recording filters
   type RecordingFilter = {
@@ -198,97 +192,36 @@ export default defineUnlistedScript(() => {
   // =====================================================================
 
   function buildRenderCauses(commitData: ReturnType<typeof parseFiberRoot>) {
-    if (!renderCauseTrackingEnabled || !previousCommitFibers) return [];
-
-    const causes: Array<{
-      fiberId: string;
-      componentName: string;
-      causes: Array<{
-        type:
-          | "props-changed"
-          | "state-changed"
-          | "parent-rerendered"
-          | "context-changed"
-          | "hooks-changed";
-        details: string;
-        changedKeys?: string[];
-      }>;
-    }> = [];
-
-    const currentFibers = new Map<
-      string,
-      { memoizedProps: Record<string, unknown>; memoizedState: unknown }
-    >();
-
+    if (!renderCauseTrackingEnabled) return [];
+    const causes: NonNullable<typeof commitData.renderCauses> = [];
+    const currentFibers = new Map<string, Record<string, unknown>>();
     for (const fiber of commitData.fibers) {
       if (!fiber.displayName) continue;
-      const currentProps = fiber.memoizedProps ?? {};
-      const currentState = fiber.memoizedState;
-      currentFibers.set(fiber.id, {
-        memoizedProps: currentProps,
-        memoizedState: currentState,
-      });
+      const current = fiber.memoizedProps ?? {};
+      currentFibers.set(fiber.id, current);
+      const previous = previousCommitFibers?.get(fiber.id);
+      if (!previous) continue;
 
-      const prev = previousCommitFibers.get(fiber.id);
-      if (!prev) continue;
-
-      const fiberCauses: Array<{
-        type:
-          | "props-changed"
-          | "state-changed"
-          | "parent-rerendered"
-          | "context-changed"
-          | "hooks-changed";
-        details: string;
-        changedKeys?: string[];
-      }> = [];
-
-      const prevProps = prev.memoizedProps;
-      const changedKeys: string[] = [];
-      for (const key of Object.keys(currentProps)) {
-        if (
-          !(key in prevProps) ||
-          !Object.is(prevProps[key], currentProps[key])
-        ) {
-          changedKeys.push(key);
-        }
-      }
-      for (const key of Object.keys(prevProps)) {
-        if (!(key in currentProps)) {
-          changedKeys.push(key);
-        }
-      }
-
+      // Compare the bounded JSON snapshots. Each capture creates new objects,
+      // and a parent being present does not tell us whether it rendered.
+      const keys = new Set([...Object.keys(previous), ...Object.keys(current)]);
+      const changedKeys = [...keys].filter(
+        (key) =>
+          !Object.hasOwn(previous, key) ||
+          !Object.hasOwn(current, key) ||
+          JSON.stringify(previous[key]) !== JSON.stringify(current[key]),
+      );
       if (changedKeys.length > 0) {
-        fiberCauses.push({
-          type: "props-changed",
-          details: `${changedKeys.length} prop(s) changed: ${changedKeys.slice(0, 5).join(", ")}${changedKeys.length > 5 ? "..." : ""}`,
-          changedKeys,
-        });
-      }
-
-      if (currentState !== prev.memoizedState) {
-        fiberCauses.push({
-          type: "state-changed",
-          details: "Component state changed",
-        });
-      }
-
-      if (fiber.return) {
-        const parentId = fiber.return.id;
-        if (previousCommitFibers.has(parentId)) {
-          fiberCauses.push({
-            type: "parent-rerendered",
-            details: `Parent "${fiber.return.displayName || "Unknown"}" re-rendered`,
-          });
-        }
-      }
-
-      if (fiberCauses.length > 0) {
         causes.push({
           fiberId: fiber.id,
           componentName: fiber.displayName,
-          causes: fiberCauses,
+          causes: [
+            {
+              type: "props-changed",
+              details: `${changedKeys.length} prop(s) changed: ${changedKeys.slice(0, 5).join(", ")}${changedKeys.length > 5 ? "..." : ""}`,
+              changedKeys,
+            },
+          ],
         });
       }
     }
@@ -334,32 +267,12 @@ export default defineUnlistedScript(() => {
           previousFiberIds,
         });
 
-        if (
-          deltaModeEnabled &&
-          !isFirstCommit &&
-          previousFiberState &&
-          commitData.fibers.length > 0
-        ) {
+        if (incrementalDiffingEnabled && previousFiberState) {
           const delta = diffFiberTree(commitData.fibers, previousFiberState);
-          delta.baseCommitId = lastCommitId ?? "";
           commitData.changedFiberIds = delta.changedFibers.map((f) => f.id);
-          commitData.isDelta = true;
-          if (delta.removedFiberIds.length > 0) {
-            commitData.removedFiberIds = delta.removedFiberIds;
-          }
-          if (delta.changedFibers.length < commitData.fibers.length) {
-            commitData.deltaChangedFibers = delta.changedFibers;
-            commitData.deltaRemovedFiberIds = delta.removedFiberIds;
-          }
         }
-
-        if (incrementalDiffingEnabled && commitData.fibers.length > 0) {
-          previousFiberState = buildFiberStateMap(commitData.fibers);
-          lastCommitId = commitData.id;
-          isFirstCommit = false;
-        }
-
         if (incrementalDiffingEnabled) {
+          previousFiberState = buildFiberStateMap(commitData.fibers);
           previousFiberIds = new Set(commitData.fibers.map((f) => f.id));
         }
 
@@ -368,7 +281,14 @@ export default defineUnlistedScript(() => {
 
         if (!shouldRecordCommit(commitData)) return;
 
-        addToBatch(commitData);
+        // Retain the changed-id index, but each recording entry is a complete
+        // snapshot and can be viewed independently of earlier commits.
+        addToBatch({
+          ...commitData,
+          rootFiber: null,
+          fibers: snapshotFibers(commitData.fibers),
+          isDelta: false,
+        });
       } catch (error) {
         sendMessage({
           type: "ERROR",
@@ -487,11 +407,17 @@ export default defineUnlistedScript(() => {
 
   function startProfiling(): void {
     if (isProfiling) return;
+    if (!isInitialized || !getReactDevToolsHook()?.renderers?.size) {
+      sendMessage({
+        type: "ERROR",
+        errorType: "DEVTOOLS_NOT_FOUND",
+        error: "No React renderer connected.",
+      });
+      return;
+    }
     isProfiling = true;
     previousFiberIds = null;
     previousFiberState = null;
-    lastCommitId = null;
-    isFirstCommit = true;
     previousCommitFibers = null;
     window.__FDH_PROFILER_ACTIVE__ = true;
     if (recordingFilters.some((f) => f.type === "interaction")) {
@@ -750,7 +676,7 @@ export default defineUnlistedScript(() => {
           type: "DETECT_RESULT",
           reactDetected: detectReact(),
           reactVersion: detectReactVersion(),
-          devtoolsDetected: !!getReactDevToolsHook(),
+          devtoolsDetected: !!getReactDevToolsHook()?.renderers?.size,
           isInitialized,
         });
         break;

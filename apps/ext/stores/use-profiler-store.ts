@@ -13,6 +13,7 @@
  */
 
 import { create } from "zustand";
+import { treeForSnapshot } from "@/lib/profiler/snapshot";
 import type {
   CommitData,
   FiberData,
@@ -139,6 +140,9 @@ const MAX_COMMITS_IN_MEMORY = 5000;
 function rebuildFiberMapFromCommits(
   commits: CommitData[],
 ): Map<string, FiberData> {
+  const latest = commits.at(-1)?.fibers;
+  if (latest && latest[0]?.parentId !== undefined)
+    return treeForSnapshot(latest);
   const map = new Map<string, FiberData>();
   for (const commit of commits) {
     const fibers: FiberData[] = [];
@@ -230,8 +234,10 @@ export const useProfilerStore = create<ProfilerState>()((set, get) => ({
       const fibers: FiberData[] = [];
       if (commit.fibers) fibers.push(...commit.fibers);
       if (commit.rootFiber) collectRecursive(commit.rootFiber, fibers);
-      const map = new Map(get().fiberMap);
-      for (const f of fibers) map.set(f.id, f);
+      const map =
+        fibers[0]?.parentId !== undefined
+          ? treeForSnapshot(fibers)
+          : new Map(fibers.map((fiber) => [fiber.id, fiber]));
       set((state) => ({
         commits: [...state.commits, commit].slice(-MAX_COMMITS_IN_MEMORY),
         fiberMap: map,

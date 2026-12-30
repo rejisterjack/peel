@@ -35,6 +35,8 @@ export interface FiberData {
   id: string;
   displayName: string;
   key: string | null;
+  /** Present on flat snapshots. Parent nodes precede children. */
+  parentId?: string | null;
   child: FiberData | null;
   sibling: FiberData | null;
   return: FiberData | null;

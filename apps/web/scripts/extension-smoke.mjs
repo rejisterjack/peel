@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
+import { verifyProfiler } from "./profiler-smoke.mjs";
 
 const extension = resolve("../ext/.output/chrome-mv3");
 const context = await chromium.launchPersistentContext("", {
@@ -128,6 +129,7 @@ try {
   await stopAll.waitFor({ state: "detached" });
   assert.equal(await nodes.count(), 0);
   assert.deepEqual(errors, []);
+  await verifyProfiler(context, worker, id);
   console.log(
     "Passed denied access, toolbar activation, tab isolation, palette, CSS editing, Stop all, navigation and 52 tool start/stop checks.",
   );

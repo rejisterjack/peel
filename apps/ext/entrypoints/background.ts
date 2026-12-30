@@ -989,6 +989,16 @@ export default defineBackground(() => {
       port.onDisconnect.addListener(() => {
         if (profilerBridgePorts.get(tabId) === port) {
           profilerBridgePorts.delete(tabId);
+          for (const panel of profilerPanelPorts.get(tabId) ?? []) {
+            panel.postMessage({
+              from: "content",
+              payload: {
+                type: "ERROR",
+                error:
+                  "Page disconnected. Open Peel on the page, then reopen the profiler.",
+              },
+            });
+          }
         }
       });
       return;
@@ -1040,7 +1050,18 @@ export default defineBackground(() => {
         const panels = profilerPanelPorts.get(tabId);
         if (panels) {
           panels.delete(port);
-          if (panels.size === 0) profilerPanelPorts.delete(tabId);
+          if (panels.size === 0) {
+            profilerPanelPorts.delete(tabId);
+            // A closed panel must not leave the page recording indefinitely.
+            try {
+              profilerBridgePorts.get(tabId)?.postMessage({
+                target: "bridge",
+                payload: { type: "STOP" },
+              });
+            } catch {
+              // The page may have navigated at the same time.
+            }
+          }
         }
       });
     }

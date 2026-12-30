@@ -1,11 +1,24 @@
 name: Extension CI
 
 on:
+  workflow_call:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - "apps/ext/**"
-      - "apps/web/scripts/extension-smoke.mjs"
+      - "apps/web/scripts/**"
+      - "scripts/firefox/**"
+      - "packages/bridge-protocol/**"
+      - "packages/profiler-analyzer/**"
+      - "packages/profiler-contract/**"
+      - "packages/eslint-config/**"
+      - "bun.lock"
+      - ".github/workflows/ext-ci.yml"
+  pull_request:
+    paths:
+      - "apps/ext/**"
+      - "apps/web/scripts/**"
+      - "scripts/firefox/**"
       - "packages/bridge-protocol/**"
       - "packages/profiler-analyzer/**"
       - "packages/profiler-contract/**"
@@ -15,7 +28,7 @@ on:
 
 # Cancel superseded runs on the same ref.
 concurrency:
-  group: ext-ci-${{ github.ref }}
+  group: ${{ github.workflow }}-ext-ci-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -25,14 +38,27 @@ jobs:
   quality:
     name: Lint, type-check, test, build
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      # Workspace postinstall generates the Prisma client without connecting.
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify checkout
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: "1.4.5"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -40,7 +66,7 @@ jobs:
       # Zero-warning lint budget (Phase 2.7 burn-down complete).
       - name: Lint
         working-directory: apps/ext
-        run: bun run lint -- --max-warnings=0
+        run: bun run lint --max-warnings=0
 
       - name: Type check
         working-directory: apps/ext
@@ -48,7 +74,7 @@ jobs:
 
       - name: Test (with coverage)
         working-directory: apps/ext
-        run: bun run test -- --coverage
+        run: bun run test --coverage
 
       - name: Upload coverage report
         if: always()
@@ -58,23 +84,44 @@ jobs:
           path: apps/ext/coverage/
           retention-days: 7
 
-      - name: Build extension
-        working-directory: apps/ext
-        run: bun run build
+      - name: Test profiler analysis
+        working-directory: packages/profiler-analyzer
+        run: bun test
 
-      - name: Build Firefox extension
+      - name: Package Chrome extension
         working-directory: apps/ext
-        run: bun run build:firefox
+        run: bun run zip
+
+      - name: Package Firefox extension
+        working-directory: apps/ext
+        run: bun run zip:firefox
+
+      - name: Check and unpack the exact archives under test
+        working-directory: apps/ext
+        run: |
+          version=$(node -p "require('./package.json').version")
+          for browser in chrome firefox; do
+            zip=".output/peel-${version}-${browser}.zip"
+            unzip -tq "$zip"
+            mv ".output/${browser}-mv3" "$RUNNER_TEMP/${browser}-build"
+            unzip -q "$zip" -d ".output/${browser}-mv3"
+            test -f ".output/${browser}-mv3/manifest.json"
+            test -f ".output/${browser}-mv3/content-scripts/profiler-bridge.js"
+            test -f ".output/${browser}-mv3/profiler-bridge-main-world.js"
+          done
 
       - name: Post-build smoke / e2e (manifest + catalog)
         working-directory: apps/ext
         run: bun run test:e2e
 
-      - name: Verify toolbar access and all 52 tools in Chromium
+      - name: Verify toolbar access, tools and React recording in Chromium
         working-directory: apps/web
         run: |
           bunx playwright install --with-deps chromium
           bun run test:extension
+
+      - name: Verify Firefox keyboard activation and cleanup offline
+        run: scripts/firefox/verify.sh
 
       - name: Bundle size budget
         working-directory: apps/ext
@@ -87,18 +134,11 @@ jobs:
             exit 1
           fi
 
-      - name: Upload build artifact
-        if: always()
+      - name: Preserve only verified archives
         uses: actions/upload-artifact@v4
         with:
-          name: extension-build
-          path: apps/ext/.output/
+          name: peel-extension-${{ github.sha }}
+          path: apps/ext/.output/*.zip
+          include-hidden-files: true
+          if-no-files-found: error
           retention-days: 7
-
-      - name: Bundle size summary
-        if: always()
-        working-directory: apps/ext
-        run: |
-          echo "## Extension Bundle Size" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          du -sh .output/* >> $GITHUB_STEP_SUMMARY

@@ -118,7 +118,7 @@ export function ReactProfilerPanel({ tabId }: { tabId: number | null }) {
               (reactVersion ? `React ${reactVersion}` : "Connected")}
             {status === "connecting" && "Connecting…"}
             {status === "disconnected" && "Disconnected"}
-            {status === "no-react" && "React not detected (dev build required)"}
+            {status === "no-react" && "React profiling unavailable"}
             {status === "error" && "Bridge error"}
           </span>
           {analysisResult && (
@@ -176,7 +176,7 @@ export function ReactProfilerPanel({ tabId }: { tabId: number | null }) {
           <Button
             variant={isRecording ? "destructive" : "default"}
             size="sm"
-            disabled={status === "connecting" || status === "no-react"}
+            disabled={status !== "connected"}
             onClick={() => {
               if (isRecording) {
                 sendCommand({ type: "STOP" });
@@ -197,7 +197,7 @@ export function ReactProfilerPanel({ tabId }: { tabId: number | null }) {
         </div>
       </header>
 
-      {lastError && status === "error" && (
+      {lastError && (status === "error" || isRecording) && (
         <div className="flex items-start gap-2 rounded-md border border-destructive/50 bg-destructive/10 m-3 p-3 text-sm">
           <AlertCircle className="size-4 mt-0.5 text-destructive shrink-0" />
           <span className="text-destructive">{lastError}</span>
@@ -207,12 +207,12 @@ export function ReactProfilerPanel({ tabId }: { tabId: number | null }) {
       {status === "no-react" && (
         <Card className="m-3">
           <CardHeader>
-            <CardTitle className="text-base">React not detected</CardTitle>
+            <CardTitle className="text-base">
+              No React renderer connected
+            </CardTitle>
             <CardDescription>
-              The React Profiler requires a React application running in
-              development mode. Production builds strip the React DevTools
-              global hook that the profiler relies on. Reload the page after
-              switching to a dev build.
+              Enable React Developer Tools before loading your app in
+              development mode. Reload the page and reopen Peel’s profiler.
             </CardDescription>
           </CardHeader>
         </Card>
@@ -225,9 +225,8 @@ export function ReactProfilerPanel({ tabId }: { tabId: number | null }) {
               <CardTitle className="text-base">React Profiler</CardTitle>
               <CardDescription>
                 Click <strong>Record</strong> to start capturing React commits
-                from the inspected page. The profiler hooks into React&apos;s
-                dev-only global hook, so the page must be running a development
-                build of React.
+                from the inspected page. Keep React Developer Tools enabled and
+                use a development build for render timings.
               </CardDescription>
             </CardHeader>
             <CardContent className="text-xs text-muted-foreground space-y-1">

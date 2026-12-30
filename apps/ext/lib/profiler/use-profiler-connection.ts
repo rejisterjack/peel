@@ -59,6 +59,7 @@ export function useProfilerConnection(tabId: number | null) {
           break;
         }
         case "START":
+          setError(undefined);
           startRecording();
           break;
         case "STOP":
@@ -77,6 +78,13 @@ export function useProfilerConnection(tabId: number | null) {
           break;
         }
         case "ERROR": {
+          // Skip only the malformed commit, preserving the live port status.
+          if (payload.errorType === "PARSE_ERROR" && payload.recoverable) {
+            useProfilerStore.setState({ lastError: payload.error as string });
+            break;
+          }
+          setError(payload.error as string | undefined);
+          if (useProfilerStore.getState().isRecording) stopRecording();
           const errorType = payload.errorType as string | undefined;
           if (
             errorType === "REACT_NOT_FOUND" ||
@@ -86,13 +94,17 @@ export function useProfilerConnection(tabId: number | null) {
           } else {
             setStatus("error");
           }
-          setError(payload.error as string | undefined);
           break;
         }
         case "DETECT_RESULT": {
           if (payload.reactVersion)
             setReactVersion(payload.reactVersion as string);
-          if (payload.reactDetected === false) {
+          setError(undefined);
+          if (
+            !payload.reactDetected ||
+            !payload.devtoolsDetected ||
+            !payload.isInitialized
+          ) {
             setStatus("no-react");
           } else {
             setStatus("connected");
@@ -104,6 +116,8 @@ export function useProfilerConnection(tabId: number | null) {
 
     port.onMessage.addListener(handleIncoming);
     port.onDisconnect.addListener(() => {
+      if (portRef.current !== port) return;
+      if (useProfilerStore.getState().isRecording) stopRecording();
       setStatus("disconnected");
       portRef.current = null;
     });
@@ -112,6 +126,7 @@ export function useProfilerConnection(tabId: number | null) {
     send(port, { type: "DETECT_REACT" });
 
     return () => {
+      if (useProfilerStore.getState().isRecording) stopRecording();
       port.disconnect();
       portRef.current = null;
     };

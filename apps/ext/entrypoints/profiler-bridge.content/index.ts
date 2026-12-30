@@ -5,7 +5,7 @@
  * into the page, then relays messages between that bridge and the extension's
  * background service worker over a long-lived `chrome.runtime.connect` port.
  *
- * Authentication: this script generates a per-session random token, includes
+ * Session routing: this script generates a per-session random token, includes
  * it in every command sent to the bridge, and verifies it on every message
  * received back. The MAIN-world bridge learns the token from the first
  * inbound message and refuses messages that don't echo it.
@@ -58,7 +58,7 @@ export default defineContentScript({
       );
     });
 
-    // Forward bridge -> background. Token check prevents page spoofing.
+    // Match this recording session. Window messages are visible to the page.
     window.addEventListener("message", (event: MessageEvent) => {
       if (event.source !== window) return;
       const data = event.data;

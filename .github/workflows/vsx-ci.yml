@@ -1,8 +1,15 @@
 name: VS Code Extension CI
 
 on:
+  workflow_call:
   push:
-    branches: [main]
+    branches: [main, dev]
+    paths:
+      - "apps/vsx/**"
+      - "packages/bridge-protocol/**"
+      - "bun.lock"
+      - ".github/workflows/vsx-ci.yml"
+  pull_request:
     paths:
       - "apps/vsx/**"
       - "packages/bridge-protocol/**"
@@ -10,7 +17,7 @@ on:
       - ".github/workflows/vsx-ci.yml"
 
 concurrency:
-  group: vsx-ci-${{ github.ref }}
+  group: ${{ github.workflow }}-vsx-ci-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -20,14 +27,27 @@ jobs:
   quality:
     name: Lint, type-check, test, package
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      # Workspace postinstall generates the Prisma client without connecting.
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify checkout
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: "1.4.5"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -44,6 +64,19 @@ jobs:
         working-directory: apps/vsx
         run: bun run test
 
-      - name: Package
+      - name: Verify real editor activation, diff review, CSS and diagnostics
         working-directory: apps/vsx
-        run: bun run package
+        run: xvfb-run -a bun run test:vscode
+
+      - name: Package and check the VSIX
+        working-directory: apps/vsx
+        run: |
+          bunx @vscode/vsce@4.1.1 package --no-dependencies --no-git-tag-version
+          unzip -tq "fdh-vsx-$(node -p "require('./package.json').version").vsix"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: peel-editor-${{ github.sha }}
+          path: apps/vsx/*.vsix
+          if-no-files-found: error
+          retention-days: 7

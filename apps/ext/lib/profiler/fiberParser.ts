@@ -22,6 +22,13 @@ function getFiberId(fiber: unknown): string {
   if (!fiber || typeof fiber !== "object") return "null";
   const existing = fiberIdMap.get(fiber);
   if (existing) return existing;
+  // React alternates the current and work-in-progress objects on updates.
+  const alternate = (fiber as { alternate?: object }).alternate;
+  const paired = alternate && fiberIdMap.get(alternate);
+  if (paired) {
+    fiberIdMap.set(fiber, paired);
+    return paired;
+  }
   if (fiberIdCounter >= MAX_FIBER_ID) fiberIdCounter = 0;
   const id = `fiber-${++fiberIdCounter}`;
   fiberIdMap.set(fiber, id);
@@ -110,16 +117,18 @@ export function extractProps(
               plainObj[k] =
                 typeof v === "function"
                   ? "[Function]"
-                  : typeof v === "object" && v !== null
-                    ? extractProps(
-                        { [k]: v } as Record<string, unknown>,
-                        limits,
-                        depth + 1,
-                      )[k]
-                    : typeof v === "string" &&
-                        v.length > limits.maxPropValueLength
-                      ? v.slice(0, limits.maxPropValueLength) + "..."
-                      : v;
+                  : typeof v === "bigint" || typeof v === "symbol"
+                    ? String(v)
+                    : typeof v === "object" && v !== null
+                      ? extractProps(
+                          { [k]: v } as Record<string, unknown>,
+                          limits,
+                          depth + 1,
+                        )[k]
+                      : typeof v === "string" &&
+                          v.length > limits.maxPropValueLength
+                        ? v.slice(0, limits.maxPropValueLength) + "..."
+                        : v;
             }
             props[key] = plainObj;
           }

@@ -94,6 +94,7 @@ export function DevToolsShell({ children }: { children: ReactNode }) {
               variant={currentView === "dashboard" ? "secondary" : "ghost"}
               size="icon"
               className="size-8"
+              aria-label="Dashboard"
               onClick={() => navigateTo("dashboard")}
             >
               <LayoutDashboard className="size-4" />
@@ -137,6 +138,7 @@ export function DevToolsShell({ children }: { children: ReactNode }) {
               variant={currentView === "react-profiler" ? "secondary" : "ghost"}
               size="icon"
               className="size-8"
+              aria-label="React Profiler"
               onClick={() => navigateTo("react-profiler")}
             >
               <Activity className="size-4" />

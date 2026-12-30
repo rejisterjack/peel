@@ -17,7 +17,7 @@ browser.devtools.panels.elements.createSidebarPane("Peel Inspector", (pane) => {
     onResourceChanged: { addListener: (cb: () => void) => void };
     onResourceAdded: { addListener: (cb: () => void) => void };
   };
-  win.onResourceChanged.addListener(() => {
+  (win.onResourceChanged ?? win.onResourceAdded)?.addListener(() => {
     pane.setPage("devtools-pane.html");
   });
 });

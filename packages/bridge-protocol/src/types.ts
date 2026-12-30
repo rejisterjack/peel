@@ -147,7 +147,7 @@ export interface PublishDiagnosticsPayload {
   diagnostics: DiagnosticEntry[];
 }
 
-export interface ClearDiagnosticsPayload {}
+export type ClearDiagnosticsPayload = Record<string, never>;
 
 export interface CreateFilePayload {
   filePath: string;

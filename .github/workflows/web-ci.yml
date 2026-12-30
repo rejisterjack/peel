@@ -2,7 +2,13 @@ name: Web CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
+    paths:
+      - "apps/web/**"
+      - "packages/**"
+      - "bun.lock"
+      - ".github/workflows/web-ci.yml"
+  pull_request:
     paths:
       - "apps/web/**"
       - "packages/**"
@@ -11,7 +17,7 @@ on:
 
 # Cancel superseded runs on the same ref.
 concurrency:
-  group: web-ci-${{ github.ref }}
+  group: ${{ github.workflow }}-web-ci-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -22,12 +28,21 @@ jobs:
     name: Lint, type-check, build
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: peel
+          POSTGRES_PASSWORD: peel
+          POSTGRES_DB: peel
+        ports:
+          - 18132:5432
+        options: >-
+          --health-cmd "pg_isready -U peel -d peel"
+          --health-interval 3s --health-timeout 5s --health-retries 15
+
     env:
-      # Next.js build will fail if these are missing; provide inert values so
-      # the build can complete in CI without real secrets. DATABASE_URL is
-      # only used by `prisma generate` (no live query) — using a clearly-fake
-      # hostname so no accidental external connection can ever happen.
-      DATABASE_URL: "postgresql://user:pass@localhost:5432/db?sslmode=disable"
+      DATABASE_URL: "postgresql://peel:peel@127.0.0.1:18132/peel"
       NEXTAUTH_SECRET: "ci-not-a-real-secret-just-for-build"
       NEXTAUTH_URL: "http://localhost:7393"
       GOOGLE_CLIENT_ID: "ci-placeholder"
@@ -39,24 +54,34 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: "1.4.5"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
       - name: Lint
         working-directory: apps/web
-        run: bun run lint -- --max-warnings=0
+        run: bun run lint --max-warnings=0
 
       - name: Type check
         working-directory: apps/web
         run: bun run check-types
 
-      - name: Unit tests
+      - name: Apply migrations to the disposable account database
         working-directory: apps/web
+        run: bunx prisma migrate deploy
+
+      - name: Unit and concurrent account-link tests
+        working-directory: apps/web
+        env:
+          PEEL_ACCOUNT_INTEGRATION: "1"
         run: bun run test
 
       - name: Build
@@ -64,7 +89,7 @@ jobs:
         env:
           # When SENTRY_AUTH_TOKEN is present, the Sentry webpack plugin uploads
           # source maps after the build. Provided by the repo's Actions secrets.
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.SENTRY_AUTH_TOKEN || '' }}
           SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
           SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
           NEXT_PUBLIC_SENTRY_DSN: ${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}
