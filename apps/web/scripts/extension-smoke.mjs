@@ -88,6 +88,20 @@ try {
   await stopAll.click();
   await nodes.first().waitFor({ state: "detached" });
 
+  // Click through the real shadow-root controls. Document capture must
+  // keep the selected page element while the user edits the panel.
+  await select("CSS Editor");
+  await fixture.locator("h1").click();
+  await fixture.locator('.fdh-ce-tab[data-category="Typography"]').click();
+  const color = fixture.locator('.fdh-ce-text-input[data-property="color"]');
+  await color.fill("blue");
+  await color.blur();
+  await fixture.waitForFunction(
+    () => document.querySelector("h1").style.color === "blue",
+  );
+  await stopAll.click();
+  await fixture.locator(".fdh-css-editor-panel").waitFor({ state: "detached" });
+
   const send = (type, toolId) =>
     popup.evaluate(
       (message) => globalThis.chrome.runtime.sendMessage(message),
@@ -115,7 +129,7 @@ try {
   assert.equal(await nodes.count(), 0);
   assert.deepEqual(errors, []);
   console.log(
-    "Passed denied access, toolbar activation, tab isolation, palette, Stop all, navigation and 52 tool start/stop checks.",
+    "Passed denied access, toolbar activation, tab isolation, palette, CSS editing, Stop all, navigation and 52 tool start/stop checks.",
   );
 } finally {
   await context.close();

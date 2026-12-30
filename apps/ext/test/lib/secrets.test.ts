@@ -53,6 +53,7 @@ function installStorageMocks() {
 beforeEach(() => {
   localStore = {};
   sessionStore = {};
+  clearCachedSecretKey();
   installStorageMocks();
 });
 
@@ -92,6 +93,13 @@ describe("secrets: round-trip encryption", () => {
     sessionStore = {};
     clearCachedSecretKey();
     expect(await getSecret("aiApiKey")).toBe("sk-persist");
+  });
+
+  it("reads a popup token from a fresh worker after Chrome JSON serialization", async () => {
+    await setSecret("bridgeToken", "fixture-only");
+    localStore = JSON.parse(JSON.stringify(localStore));
+    clearCachedSecretKey();
+    expect(await getSecret("bridgeToken")).toBe("fixture-only");
   });
 
   it("uses a fresh IV on each write (no IV reuse)", async () => {

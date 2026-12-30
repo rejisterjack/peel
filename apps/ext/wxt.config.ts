@@ -5,6 +5,7 @@ import { toolCount } from "./tools/metadata";
 
 export default defineConfig({
   manifestVersion: 3,
+  zip: { excludeSources: ["coverage/**"] },
   modules: ["@wxt-dev/module-react"],
   manifest: ({ browser }) => ({
     name: "Peel",

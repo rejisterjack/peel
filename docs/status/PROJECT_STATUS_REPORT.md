@@ -6,15 +6,15 @@ Peel runs offline without a website account. The extension, bridge and website p
 
 ## Browser tools and palette
 
-680 extension tests. Chromium activated and stopped all 52 tools. DOM outlines, in-page search, tab isolation, denied access and reload were exercised.
+681 extension tests. Chromium activated and stopped all 52 tools. DOM outlines, in-page search, tab isolation, denied access and reload were exercised.
 
 Still unverified or external — Detailed output of each tool, optional AI provider and Firefox, Brave and Edge runtime checks.
 
 ## Editor bridge
 
-14 bridge and handler tests, three VS Code host tests, authenticated socket tests and content relay tests.
+14 bridge and handler tests, three VS Code host tests, authenticated socket tests and content relay tests. Chromium paired with VS Code, synchronized CSS, returned page context and disconnected.
 
-Still unverified or external — A continuous paired browser-to-editor session, manual diff approval and Marketplace publication.
+Still unverified or external — System clipboard transfer, manual diff approval and Marketplace publication.
 
 ## Web, accounts and referrals
 

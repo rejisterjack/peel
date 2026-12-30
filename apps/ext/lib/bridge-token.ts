@@ -4,7 +4,7 @@ import { getSecret } from "./secrets";
  * Read the bridge auth token from encrypted-at-rest storage.
  *
  * Used by lib/vscode-bridge.ts in the background service worker. The token
- * is stored via lib/secrets.ts (AES-GCM with a session-scoped key) so that
+ * is stored via lib/secrets.ts (AES-GCM with a profile-local key) so that
  * the on-disk chrome.storage.local file does not contain it in plaintext.
  *
  * Note: this is async, but VSCodeBridge.connect() needs the token synchronously

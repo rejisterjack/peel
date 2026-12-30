@@ -47,6 +47,16 @@ export function clearCachedSecretKey(): void {
 }
 
 function readRawKey(value: unknown): ArrayBuffer | null {
+  // Chrome serializes storage values as JSON. Keep support for binary
+  // keys already saved by browsers with structured-clone storage.
+  if (typeof value === "string") {
+    try {
+      const raw = base64ToBuf(value);
+      return raw.byteLength === 32 ? raw : null;
+    } catch {
+      return null;
+    }
+  }
   if (value instanceof ArrayBuffer) return value;
   if (ArrayBuffer.isView(value)) {
     const view = value as ArrayBufferView;
@@ -86,7 +96,7 @@ async function getOrCreateKey(): Promise<CryptoKey> {
   const sessionRaw = readRawKey(fromSession[SESSION_KEY_NAME]);
   if (sessionRaw) {
     const raw = sessionRaw;
-    await chrome.storage.local.set({ [LOCAL_KEY_NAME]: raw });
+    await chrome.storage.local.set({ [LOCAL_KEY_NAME]: bufToBase64(raw) });
     if (typeof chrome.storage.session.remove === "function") {
       await chrome.storage.session.remove(SESSION_KEY_NAME);
     }
@@ -101,7 +111,7 @@ async function getOrCreateKey(): Promise<CryptoKey> {
     ["encrypt", "decrypt"],
   );
   const raw = await crypto.subtle.exportKey("raw", key);
-  await chrome.storage.local.set({ [LOCAL_KEY_NAME]: raw });
+  await chrome.storage.local.set({ [LOCAL_KEY_NAME]: bufToBase64(raw) });
   cachedKey = key;
   return key;
 }

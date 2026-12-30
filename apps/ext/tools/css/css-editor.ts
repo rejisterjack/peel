@@ -367,7 +367,15 @@ export const cssEditor: ToolDefinition = {
     addOverlayElement(panel);
 
     function isOwnElement(el: HTMLElement): boolean {
-      return el === panel || panel.contains(el) || el === highlightBox;
+      // Document-level capture sees the shadow host for clicks on any
+      // overlay control. Leave these events to the panel's listeners.
+      const root = panel.getRootNode();
+      return (
+        (root instanceof ShadowRoot && el === root.host) ||
+        el === panel ||
+        panel.contains(el) ||
+        el === highlightBox
+      );
     }
 
     function selectElement(el: HTMLElement) {
