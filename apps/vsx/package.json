@@ -88,7 +88,8 @@
     "check-types": "tsc --noEmit",
     "lint": "eslint src --max-warnings=0",
     "test": "bun run check-types && bun test src/test/server.test.ts src/test/handlers.test.ts",
-    "test:vscode": "bun run package && esbuild src/test/extension.test.ts --bundle --platform=node --external:vscode --outfile=out/test/extension.test.js && vscode-test"
+    "build:test-host": "bun run package && esbuild src/test/extension.test.ts --bundle --platform=node --external:vscode --outfile=out/test/extension.test.js",
+    "test:vscode": "bun run build:test-host && vscode-test"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",

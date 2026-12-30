@@ -155,7 +155,11 @@ def browser_checks():
 
 def editor_checks():
     code = os.environ.get("VSCODE_EXECUTABLE_PATH", "/Applications/Visual Studio Code.app/Contents/MacOS/Code")
-    if Path(code).is_file():
+    linux_dir = os.environ.get("PEEL_VSCODE_LINUX_DIR")
+    if linux_dir:
+        run("editor-host", ["scripts/vscode/verify.sh"],
+            PEEL_VSCODE_LINUX_DIR=str(Path(linux_dir).resolve()))
+    elif Path(code).is_file():
         command = ["bun", "run", "test:vscode"]
         if sys.platform.startswith("linux"):
             command = ["xvfb-run", "-a", *command]

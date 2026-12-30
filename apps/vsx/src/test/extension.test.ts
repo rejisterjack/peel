@@ -9,6 +9,58 @@ import {
 } from "../handlers";
 import { FDHDiagnostics } from "../diagnostics";
 
+function editorState() {
+  return JSON.stringify({
+    trusted: vscode.workspace.isTrusted,
+    folders: vscode.workspace.workspaceFolders?.map((folder) => folder.name),
+    focused: vscode.window.state.focused,
+    active: vscode.window.activeTextEditor?.document.fileName,
+    visible: vscode.window.visibleTextEditors.map(
+      (editor) => editor.document.fileName,
+    ),
+    tabs: vscode.window.tabGroups.all.flatMap((group) =>
+      group.tabs.map((tab) => tab.label),
+    ),
+  });
+}
+
+async function showFixture() {
+  const folder = vscode.workspace.workspaceFolders?.[0];
+  assert.equal(folder?.name, "peel-fixture", editorState());
+  const uri = vscode.Uri.joinPath(folder!.uri, "fixture.css");
+  const doc = await vscode.workspace.openTextDocument(uri);
+  const editor = await vscode.window.showTextDocument(doc, {
+    viewColumn: vscode.ViewColumn.One,
+    preserveFocus: false,
+    preview: false,
+  });
+  await waitUntil(() => vscode.window.activeTextEditor?.document === doc);
+  return editor;
+}
+
+// The Revert File command can wait indefinitely for a confirmation dialog.
+// Restrict cleanup to this test's scratch document and restore it explicitly.
+async function restoreFixture(doc: vscode.TextDocument, original: string) {
+  assert.equal(
+    vscode.workspace.getWorkspaceFolder(doc.uri)?.name,
+    "peel-fixture",
+  );
+  assert.equal(vscode.workspace.asRelativePath(doc.uri), "fixture.css");
+  if (doc.getText() !== original) {
+    const edit = new vscode.WorkspaceEdit();
+    edit.replace(
+      doc.uri,
+      new vscode.Range(doc.positionAt(0), doc.positionAt(doc.getText().length)),
+      original,
+    );
+    assert.ok(await vscode.workspace.applyEdit(edit), editorState());
+  }
+  if (doc.isDirty) {
+    assert.ok(await doc.save(), editorState());
+  }
+  assert.equal(doc.getText(), original);
+}
+
 async function waitUntil(check: () => boolean) {
   for (let i = 0; i < 100; i++) {
     if (check()) {
@@ -16,7 +68,7 @@ async function waitUntil(check: () => boolean) {
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  assert.fail("VS Code did not reflect the bridge action");
+  assert.fail("VS Code did not reflect the bridge action " + editorState());
 }
 
 /**
@@ -44,10 +96,11 @@ suite("Extension smoke", () => {
   });
 
   test("jumps, edits, and publishes diagnostics on a scratch file", async () => {
-    const folder = vscode.workspace.workspaceFolders?.[0];
-    assert.equal(folder?.name, "peel-fixture");
+    const editor = await showFixture();
     const file = "fixture.css";
-    const uri = vscode.Uri.joinPath(folder!.uri, file);
+    const uri = editor.document.uri;
+    const original = editor.document.getText();
+    editor.selection = new vscode.Selection(0, 0, 0, 0);
     handleJumpToSource({
       type: "JumpToSource",
       payload: { file, line: 2, column: 3 },
@@ -55,9 +108,10 @@ suite("Extension smoke", () => {
     await waitUntil(
       () =>
         vscode.window.activeTextEditor?.document.uri.toString() ===
-        uri.toString(),
+          uri.toString() &&
+        editor.selection.start.line === 1 &&
+        editor.selection.start.character === 2,
     );
-    const editor = vscode.window.activeTextEditor!;
     assert.equal(editor.selection.start.line, 1);
     assert.equal(editor.selection.start.character, 2);
     handleApplyCSSEdit({
@@ -100,18 +154,14 @@ suite("Extension smoke", () => {
       );
     } finally {
       diagnostics.dispose();
-      await vscode.commands.executeCommand("workbench.action.files.revert");
+      await restoreFixture(editor.document, original);
     }
   });
 
   test("reviews snippets without replacing surrounding text or closing the user's editor", async () => {
     const file = "fixture.css";
-    const doc = await vscode.workspace.openTextDocument(
-      vscode.Uri.joinPath(vscode.workspace.workspaceFolders![0].uri, file),
-    );
-    const editor = await vscode.window.showTextDocument(doc, {
-      preview: false,
-    });
+    const editor = await showFixture();
+    const doc = editor.document;
     const original = doc.getText();
     const change = {
       type: "PreviewFix" as const,
@@ -158,17 +208,13 @@ suite("Extension smoke", () => {
       );
       assert.equal(await handlePreviewFix(change, async () => "Apply"), false);
     } finally {
-      await vscode.window.showTextDocument(doc);
-      await vscode.commands.executeCommand("workbench.action.files.revert");
+      await restoreFixture(doc, original);
     }
   });
 
   test("rejects stale source edits during approval", async () => {
     const file = "fixture.css";
-    const doc = await vscode.workspace.openTextDocument(
-      vscode.Uri.joinPath(vscode.workspace.workspaceFolders![0].uri, file),
-    );
-    await vscode.window.showTextDocument(doc);
+    const doc = (await showFixture()).document;
     const original = doc.getText();
     const change = {
       type: "ApplySourceFix" as const,
@@ -187,8 +233,7 @@ suite("Extension smoke", () => {
       assert.equal(result, false);
       assert.equal(doc.getText(), "/* local */" + original);
     } finally {
-      await vscode.window.showTextDocument(doc);
-      await vscode.commands.executeCommand("workbench.action.files.revert");
+      await restoreFixture(doc, original);
     }
   });
 });
