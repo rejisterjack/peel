@@ -43,8 +43,14 @@ export async function POST(request: Request) {
 
     const passwordHash = await bcrypt.hash(password, 12);
 
-    await prisma.user.update({
-      where: { id: user.id },
+    // Another request may have consumed or replaced this token while
+    // bcrypt was running. Only the holder of the current token may write.
+    const changed = await prisma.user.updateMany({
+      where: {
+        id: user.id,
+        resetToken: hashToken(token),
+        resetTokenExpiry: { gt: new Date() },
+      },
       data: {
         passwordHash,
         resetToken: null,
@@ -52,7 +58,13 @@ export async function POST(request: Request) {
       },
     });
 
-    logger.info(`Password reset: ${user.email}`);
+    if (changed.count !== 1) {
+      return Response.json(
+        { error: "Invalid or expired reset token" },
+        { status: 400 },
+      );
+    }
+    logger.info("Password reset completed");
 
     return Response.json({
       success: true,

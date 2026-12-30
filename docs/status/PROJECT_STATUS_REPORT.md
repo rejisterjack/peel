@@ -12,13 +12,13 @@ Still unverified or external — Detailed output of each tool, optional AI provi
 
 ## Editor bridge
 
-14 bridge and handler tests, three VS Code host tests, authenticated socket tests and content relay tests. Chromium paired with VS Code, synchronized CSS, returned page context and disconnected.
+13 bridge and handler tests, five VS Code host tests, authenticated socket tests and content relay tests. Chromium paired with VS Code, synchronized CSS, returned page context and disconnected.
 
-Still unverified or external — System clipboard transfer, manual diff approval and Marketplace publication.
+Still unverified or external — System clipboard transfer, manual confirmation button clicks and Marketplace publication.
 
 ## Web, accounts and referrals
 
-Four migrations, 28 web tests, 26 production browser checks and a disposable account journey with verification, reset, login, referral creation and deletion.
+Four migrations, 34 web tests including local PostgreSQL, 26 production browser checks and a disposable account journey with verification, reset, login, referral creation and deletion.
 
 Still unverified or external — Live email delivery, OAuth round trips, production Redis and hosted configuration.
 

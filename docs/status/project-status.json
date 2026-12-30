@@ -11,15 +11,15 @@
     "feature": "Editor bridge",
     "phase": "P2",
     "status": "✅ Done",
-    "evidence": "14 bridge and handler tests, three VS Code host tests, authenticated socket tests and content relay tests. Chromium paired with VS Code, synchronized CSS, returned page context and disconnected.",
-    "missing": "System clipboard transfer, manual diff approval and Marketplace publication.",
+    "evidence": "13 bridge and handler tests, five VS Code host tests, authenticated socket tests and content relay tests. Chromium paired with VS Code, synchronized CSS, returned page context and disconnected.",
+    "missing": "System clipboard transfer, manual confirmation button clicks and Marketplace publication.",
     "source_doc": "VISION.md"
   },
   {
     "feature": "Web, accounts and referrals",
     "phase": "P3",
     "status": "🔄 Partial",
-    "evidence": "Four migrations, 28 web tests, 26 production browser checks and a disposable account journey with verification, reset, login, referral creation and deletion.",
+    "evidence": "Four migrations, 34 web tests including local PostgreSQL, 26 production browser checks and a disposable account journey with verification, reset, login, referral creation and deletion.",
     "missing": "Live email delivery, OAuth round trips, production Redis and hosted configuration.",
     "source_doc": "MASTER_PLAN.md"
   },

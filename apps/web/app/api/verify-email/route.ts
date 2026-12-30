@@ -32,21 +32,36 @@ export async function POST(request: Request) {
     }
 
     if (verification.expiresAt < new Date()) {
-      await prisma.emailVerification.delete({ where: { id: verification.id } });
+      await prisma.emailVerification.deleteMany({
+        where: { id: verification.id },
+      });
       return Response.json(
         { error: "Verification token expired" },
         { status: 400 },
       );
     }
 
-    // Mark email as verified
-    await prisma.user.update({
-      where: { id: verification.userId },
-      data: { emailVerified: true },
+    const verified = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.emailVerification.deleteMany({
+        where: {
+          id: verification.id,
+          token: verification.token,
+          expiresAt: { gt: new Date() },
+        },
+      });
+      if (claimed.count !== 1) return false;
+      await tx.user.update({
+        where: { id: verification.userId },
+        data: { emailVerified: true },
+      });
+      return true;
     });
-
-    // Remove used token
-    await prisma.emailVerification.delete({ where: { id: verification.id } });
+    if (!verified) {
+      return Response.json(
+        { error: "Invalid verification token" },
+        { status: 400 },
+      );
+    }
 
     logger.info(`Email verified: user ${verification.userId}`);
 

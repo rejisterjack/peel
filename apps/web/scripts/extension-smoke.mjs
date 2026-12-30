@@ -97,7 +97,7 @@ try {
   await color.fill("blue");
   await color.blur();
   await fixture.waitForFunction(
-    () => document.querySelector("h1").style.color === "blue",
+    () => globalThis.document.querySelector("h1").style.color === "blue",
   );
   await stopAll.click();
   await fixture.locator(".fdh-css-editor-panel").waitFor({ state: "detached" });

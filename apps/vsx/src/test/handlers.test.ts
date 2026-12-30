@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import {
   formatInspectElement,
   performanceAuditHtml,
-  previewDiffBase,
 } from "../performance-audit-view";
 
 describe("editor message fixtures", () => {
@@ -17,12 +16,6 @@ describe("editor message fixtures", () => {
     expect(text).toContain("color: red");
     expect(text).toContain("display: flex");
     expect(text).not.toContain("x".repeat(500) + "…");
-  });
-
-  test("uses payload.original as the diff base", () => {
-    expect(previewDiffBase("before", "document")).toBe("before");
-    expect(previewDiffBase("", "document")).toBe("document");
-    expect(previewDiffBase(undefined, "document")).toBe("document");
   });
 
   test("lists every opportunity title in the webview html", () => {

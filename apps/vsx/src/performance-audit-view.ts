@@ -42,12 +42,3 @@ export function formatInspectElement(payload: {
   lines.push("---");
   return lines.join("\n");
 }
-
-export function previewDiffBase(
-  original: unknown,
-  documentText: string,
-): string {
-  return typeof original === "string" && original.length > 0
-    ? original
-    : documentText;
-}

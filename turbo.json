@@ -34,7 +34,8 @@
     "LOG_LEVEL",
     "ALLOW_MEMORY_RATE_LIMIT",
     "RATE_LIMIT_FAIL_CLOSED",
-    "E2E_BASE_URL"
+    "E2E_BASE_URL",
+    "PEEL_ACCOUNT_INTEGRATION"
   ],
   "tasks": {
     "build": {

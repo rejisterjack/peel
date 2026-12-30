@@ -47,7 +47,8 @@
       "apps/ext/lib/secrets.ts",
       "apps/ext/test/lib/secrets.test.ts",
       "apps/ext/tools/css/css-editor.ts",
-      "apps/web/scripts/extension-smoke.mjs"
+      "apps/web/scripts/extension-smoke.mjs",
+      "apps/vsx/src/handlers.ts"
     ],
     "depends_on": ["PEEL-01"],
     "acceptance_criteria": "Worker relays authenticated actions. Isolated editor host jumps, edits and publishes a diagnostic. VSIX builds.",
@@ -64,7 +65,15 @@
       "apps/web/lib/auth.ts",
       "apps/web/test/oauth-session.test.ts",
       "apps/web/components/ui/auth-shell.tsx",
-      "apps/web/e2e/landing.spec.ts"
+      "apps/web/e2e/landing.spec.ts",
+      "apps/web/lib/rate-limit.ts",
+      "apps/web/lib/email.ts",
+      "apps/web/app/api/auth/register/route.ts",
+      "apps/web/app/api/verify-email/route.ts",
+      "apps/web/app/api/forgot-password/route.ts",
+      "apps/web/app/api/reset-password/route.ts",
+      "apps/web/test/account-flow.test.ts",
+      "apps/web/test/rate-limit.test.ts"
     ],
     "depends_on": [],
     "acceptance_criteria": "Auth pages have headings. OAuth uses the linked database id. Production web and local account checks pass.",

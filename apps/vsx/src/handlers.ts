@@ -1,11 +1,11 @@
 import * as vscode from "vscode";
+import { randomUUID } from "node:crypto";
 import type { BridgeMessage } from "./server";
 import { highlightRange, clearHighlights, highlightLine } from "./decorations";
 import { FDHDiagnostics } from "./diagnostics";
 import {
   formatInspectElement,
   performanceAuditHtml,
-  previewDiffBase,
 } from "./performance-audit-view";
 
 function resolveFilePath(file: string): vscode.Uri | null {
@@ -169,7 +169,7 @@ export function handleInspectElement(message: BridgeMessage): void {
 // Phase 1 — ApplyFix (existing)
 // ---------------------------------------------------------------------------
 
-export function handleApplyFix(message: BridgeMessage): void {
+export async function handleApplyFix(message: BridgeMessage): Promise<void> {
   const { file, content, description } = (message.payload ?? {}) as {
     file: string;
     content: string;
@@ -178,35 +178,18 @@ export function handleApplyFix(message: BridgeMessage): void {
   if (!file || !content) {
     return;
   }
-
-  const uri = resolveFilePath(file);
-  if (!uri) {
-    return;
+  try {
+    const uri = resolveFilePath(file);
+    if (!uri || !vscode.workspace.getWorkspaceFolder(uri)) {
+      throw new Error("Choose a workspace file.");
+    }
+    const doc = await vscode.workspace.openTextDocument(uri);
+    await reviewChange(doc, content, description || file, askForApproval);
+  } catch (error) {
+    void vscode.window.showWarningMessage(
+      `Peel: Could not review fix: ${String(error)}`,
+    );
   }
-
-  vscode.workspace
-    .openTextDocument(uri)
-    .then((doc) => {
-      return vscode.window.showTextDocument(doc).then((editor) => {
-        const fullRange = new vscode.Range(
-          doc.lineAt(0).range.start,
-          doc.lineAt(doc.lineCount - 1).range.end,
-        );
-
-        editor.edit((builder) => {
-          builder.replace(fullRange, content);
-        });
-
-        vscode.window.showInformationMessage(
-          `Peel: ${description || "Fix applied"}`,
-        );
-      });
-    })
-    .then(undefined, (err) => {
-      vscode.window.showWarningMessage(
-        `Peel: Could not apply fix: ${err.message}`,
-      );
-    });
 }
 
 // ---------------------------------------------------------------------------
@@ -248,8 +231,12 @@ export function handleApplyCSSEdit(message: BridgeMessage): void {
             for (let j = i; j < doc.lineCount && j < i + 200; j++) {
               const text = doc.lineAt(j).text;
               for (const ch of text) {
-                if (ch === "{") {braceDepth++;}
-                if (ch === "}") {braceDepth--;}
+                if (ch === "{") {
+                  braceDepth++;
+                }
+                if (ch === "}") {
+                  braceDepth--;
+                }
               }
 
               const propMatch = text.match(
@@ -269,9 +256,13 @@ export function handleApplyCSSEdit(message: BridgeMessage): void {
                 break;
               }
 
-              if (braceDepth <= 0 && text.includes("}")) {break;}
+              if (braceDepth <= 0 && text.includes("}")) {
+                break;
+              }
             }
-            if (foundProp) {break;}
+            if (foundProp) {
+              break;
+            }
           }
         }
       }
@@ -295,93 +286,126 @@ export function handleApplyCSSEdit(message: BridgeMessage): void {
 // Phase 3 — Fix preview and application
 // ---------------------------------------------------------------------------
 
-export function handlePreviewFix(message: BridgeMessage): void {
-  const { file, original, fixed, description, fixId } = (message.payload ??
-    {}) as {
+type ReviewChoice = (description: string) => Thenable<string | undefined>;
+
+function askForApproval(description: string) {
+  return vscode.window.showInformationMessage(
+    `Apply this fix? ${description}`,
+    "Apply",
+    "Reject",
+  );
+}
+
+/** Preview the complete candidate using two read-only buffers. */
+async function reviewChange(
+  doc: vscode.TextDocument,
+  candidate: string,
+  description: string,
+  choose: ReviewChoice,
+): Promise<boolean> {
+  const initial = doc.getText();
+  const version = doc.version;
+  if (candidate === initial) {
+    return false;
+  }
+  const scheme = `peel-fix-${randomUUID()}`;
+  const before = doc.uri.with({ scheme, query: "before" });
+  const after = doc.uri.with({ scheme, query: "after" });
+  const provider = vscode.workspace.registerTextDocumentContentProvider(
+    scheme,
+    {
+      provideTextDocumentContent: (uri) =>
+        uri.query === "after" ? candidate : initial,
+    },
+  );
+  const findPreview = () =>
+    vscode.window.tabGroups.all
+      .flatMap((group) => group.tabs)
+      .find(
+        (tab) =>
+          tab.input instanceof vscode.TabInputTextDiff &&
+          tab.input.modified.toString() === after.toString(),
+      );
+  try {
+    await vscode.commands.executeCommand(
+      "vscode.diff",
+      before,
+      after,
+      `Peel Fix: ${description} — ${vscode.workspace.asRelativePath(doc.uri)}`,
+      { preview: false },
+    );
+    if ((await choose(description)) !== "Apply" || !findPreview()) {
+      return false;
+    }
+    if (doc.isClosed || doc.version !== version) {
+      throw new Error(
+        "The source changed during review. Request a new preview.",
+      );
+    }
+    const edit = new vscode.WorkspaceEdit();
+    edit.replace(
+      doc.uri,
+      new vscode.Range(doc.positionAt(0), doc.positionAt(initial.length)),
+      candidate,
+    );
+    if (!(await vscode.workspace.applyEdit(edit))) {
+      throw new Error("Edit was not applied.");
+    }
+    await vscode.window.showTextDocument(doc, { preview: false });
+    return true;
+  } finally {
+    const tab = findPreview();
+    try {
+      if (tab) {
+        await vscode.window.tabGroups.close(tab, true);
+      }
+    } finally {
+      provider.dispose();
+    }
+  }
+}
+
+export async function handlePreviewFix(
+  message: BridgeMessage,
+  choose: ReviewChoice = askForApproval,
+): Promise<boolean> {
+  const { file, original, fixed, description } = (message.payload ?? {}) as {
     file: string;
     original: string;
     fixed: string;
     description: string;
-    fixId: string;
   };
-  if (!file || !fixed) {
-    return;
+  if (!file || !fixed || !original) {
+    return false;
   }
-
-  // Write original and fixed content to temp URIs for diff view
-  const uri = resolveFilePath(file) ?? vscode.Uri.file(file);
-
-  vscode.workspace
-    .openTextDocument(uri)
-    .then(async (doc) => {
-      const originalContent = previewDiffBase(original, doc.getText());
-
-      // Create a virtual document for the fixed version
-      const fixedUri = vscode.Uri.parse(`untitled:Peel-Fix-${fixId}`);
-      const fixedDoc = await vscode.workspace.openTextDocument(fixedUri);
-      const fixedEditor = await vscode.window.showTextDocument(fixedDoc, {
-        preview: true,
-      });
-
-      await fixedEditor.edit((builder) => {
-        const fullRange = new vscode.Range(
-          fixedDoc.lineAt(0).range.start,
-          fixedDoc.lineAt(Math.max(0, fixedDoc.lineCount - 1)).range.end,
-        );
-        builder.replace(fullRange, fixed);
-      });
-
-      const originalUri = vscode.Uri.parse(`untitled:Peel-Original-${fixId}`);
-      const originalDoc = await vscode.workspace.openTextDocument(originalUri);
-      const originalEditor = await vscode.window.showTextDocument(originalDoc, {
-        preview: true,
-      });
-      await originalEditor.edit((builder) => {
-        const fullRange = new vscode.Range(
-          originalDoc.lineAt(0).range.start,
-          originalDoc.lineAt(Math.max(0, originalDoc.lineCount - 1)).range.end,
-        );
-        builder.replace(fullRange, originalContent);
-      });
-
-      await vscode.commands.executeCommand(
-        "vscode.diff",
-        originalUri,
-        fixedUri,
-        `Peel Fix: ${description} — ${file}`,
+  try {
+    const uri = resolveFilePath(file);
+    if (!uri || !vscode.workspace.getWorkspaceFolder(uri)) {
+      throw new Error("Choose a workspace file.");
+    }
+    const doc = await vscode.workspace.openTextDocument(uri);
+    const text = doc.getText();
+    const start = text.indexOf(original);
+    if (start < 0 || start !== text.lastIndexOf(original)) {
+      throw new Error(
+        "The suggested snippet must match one location in the source.",
       );
-
-      const choice = await vscode.window.showInformationMessage(
-        `Apply this fix? ${description}`,
-        "Apply",
-        "Reject",
-      );
-
-      if (choice === "Apply") {
-        const editor = await vscode.window.showTextDocument(doc);
-        const fullRange = new vscode.Range(
-          doc.lineAt(0).range.start,
-          doc.lineAt(doc.lineCount - 1).range.end,
-        );
-        await editor.edit((builder) => {
-          builder.replace(fullRange, fixed);
-        });
-        vscode.window.showInformationMessage("Peel: Fix applied");
-      }
-
-      // Clean up untitled document
-      await vscode.commands.executeCommand(
-        "workbench.action.closeActiveEditor",
-      );
-    })
-    .then(undefined, (err) => {
-      vscode.window.showWarningMessage(
-        `Peel: Could not preview fix: ${err.message}`,
-      );
-    });
+    }
+    const candidate =
+      text.slice(0, start) + fixed + text.slice(start + original.length);
+    return await reviewChange(doc, candidate, description, choose);
+  } catch (error) {
+    void vscode.window.showWarningMessage(
+      `Peel: Could not preview fix: ${String(error)}`,
+    );
+    return false;
+  }
 }
 
-export function handleApplySourceFix(message: BridgeMessage): void {
+export async function handleApplySourceFix(
+  message: BridgeMessage,
+  choose: ReviewChoice = askForApproval,
+): Promise<boolean> {
   const { file, edits } = (message.payload ?? {}) as {
     file: string;
     edits: Array<{
@@ -390,40 +414,52 @@ export function handleApplySourceFix(message: BridgeMessage): void {
     }>;
   };
   if (!file || !edits?.length) {
-    return;
+    return false;
   }
-
-  const uri = resolveFilePath(file);
-  if (!uri) {
-    return;
-  }
-
-  const wsEdit = new vscode.WorkspaceEdit();
-
-  for (const edit of edits) {
-    const range = new vscode.Range(
-      Math.max(0, edit.range.sl - 1),
-      Math.max(0, edit.range.sc - 1),
-      Math.max(0, edit.range.el - 1),
-      Math.max(0, edit.range.ec - 1),
-    );
-    wsEdit.replace(uri, range, edit.newText);
-  }
-
-  vscode.workspace
-    .applyEdit(wsEdit)
-    .then((success) => {
-      if (success) {
-        vscode.window.showInformationMessage(
-          `Peel: Applied ${edits.length} edit(s) to ${file}`,
-        );
+  try {
+    const uri = resolveFilePath(file);
+    if (!uri || !vscode.workspace.getWorkspaceFolder(uri)) {
+      throw new Error("Choose a workspace file.");
+    }
+    const doc = await vscode.workspace.openTextDocument(uri);
+    const changes = edits
+      .map(({ range, newText }) => {
+        const start = new vscode.Position(range.sl - 1, range.sc - 1);
+        const end = new vscode.Position(range.el - 1, range.ec - 1);
+        if (
+          start.isAfter(end) ||
+          !doc.validatePosition(start).isEqual(start) ||
+          !doc.validatePosition(end).isEqual(end)
+        ) {
+          throw new Error("Invalid source range.");
+        }
+        return { start: doc.offsetAt(start), end: doc.offsetAt(end), newText };
+      })
+      .sort((a, b) => b.start - a.start);
+    let candidate = doc.getText();
+    let limit = candidate.length;
+    for (const change of changes) {
+      if (change.end > limit) {
+        throw new Error("Overlapping edits.");
       }
-    })
-    .then(undefined, (err) => {
-      vscode.window.showWarningMessage(
-        `Peel: Could not apply source fix: ${err.message}`,
-      );
-    });
+      candidate =
+        candidate.slice(0, change.start) +
+        change.newText +
+        candidate.slice(change.end);
+      limit = change.start;
+    }
+    return await reviewChange(
+      doc,
+      candidate,
+      `Review ${edits.length} source edit(s)`,
+      choose,
+    );
+  } catch (error) {
+    void vscode.window.showWarningMessage(
+      `Peel: Could not review source edits: ${String(error)}`,
+    );
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -502,7 +538,9 @@ export function handlePerformanceAudit(message: BridgeMessage): void {
   };
   const score = payload.overallScore;
   const url = payload.url ?? "current page";
-  if (typeof score !== "number") {return;}
+  if (typeof score !== "number") {
+    return;
+  }
 
   const grade = score >= 90 ? "Good" : score >= 50 ? "Needs Work" : "Poor";
   const topOpp = (payload.opportunities ?? [])

@@ -37,14 +37,6 @@ export async function POST(request: Request) {
     const parsed = registerSchema.safeParse(body);
 
     if (!parsed.success) {
-      const email = body?.email;
-      if (typeof email === "string") {
-        await enforceRateLimit(request, {
-          limit: 3,
-          windowSeconds: 3600,
-          identifierSuffix: `register:${email.toLowerCase()}`,
-        });
-      }
       return NextResponse.json({ message: successMessage }, { status: 200 });
     }
 
@@ -54,7 +46,8 @@ export async function POST(request: Request) {
     const emailLimited = await enforceRateLimit(request, {
       limit: 3,
       windowSeconds: 3600,
-      identifierSuffix: `register:${email}`,
+      identifierSuffix: "register",
+      accountKey: hashToken(email),
     });
     if (emailLimited) return emailLimited;
 
@@ -65,29 +58,22 @@ export async function POST(request: Request) {
 
     const passwordHash = await hash(password, 12);
 
+    const token = randomBytes(32).toString("hex");
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
     const user = await prisma.user.create({
       data: {
         name,
         email,
         passwordHash,
-      },
-    });
-
-    const token = randomBytes(32).toString("hex");
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-
-    await prisma.emailVerification.create({
-      data: {
-        token: hashToken(token),
-        userId: user.id,
-        expiresAt,
+        emailVerifications: { create: { token: hashToken(token), expiresAt } },
       },
     });
 
     const emailResult = await sendVerificationEmail(email, token, name);
     if (!emailResult.success) {
-      await prisma.emailVerification.deleteMany({ where: { userId: user.id } });
-      await prisma.user.delete({ where: { id: user.id } });
+      await prisma.user.deleteMany({
+        where: { id: user.id, emailVerified: false },
+      });
       logger.error("Registration email failed", {
         requestId,
         error: emailResult.error,

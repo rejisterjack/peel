@@ -6,7 +6,7 @@ import { z } from "zod";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { hashToken } from "@/lib/tokens";
 
-const schema = z.object({ email: z.string().email() });
+const schema = z.object({ email: z.string().trim().toLowerCase().email() });
 
 export async function POST(request: Request) {
   // 3 reset requests per IP per minute, 5 per email per hour.
@@ -25,7 +25,8 @@ export async function POST(request: Request) {
     const emailLimited = await enforceRateLimit(request, {
       limit: 5,
       windowSeconds: 3600,
-      identifierSuffix: `forgot-password:${email.toLowerCase()}`,
+      identifierSuffix: "forgot-password",
+      accountKey: hashToken(email),
     });
     if (emailLimited) return emailLimited;
 
@@ -58,6 +59,8 @@ export async function POST(request: Request) {
       message: "If an account exists, a reset link will be sent",
     });
   } catch (error) {
+    if (error instanceof z.ZodError || error instanceof SyntaxError)
+      return Response.json({ error: "Invalid email" }, { status: 400 });
     logger.error("Forgot password error:", error);
     return Response.json({ error: "Request failed" }, { status: 500 });
   }

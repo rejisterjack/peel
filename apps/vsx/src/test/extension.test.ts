@@ -2,6 +2,8 @@ import assert from "node:assert";
 import * as vscode from "vscode";
 import {
   handleJumpToSource,
+  handlePreviewFix,
+  handleApplySourceFix,
   handleApplyCSSEdit,
   handlePublishDiagnostics,
 } from "../handlers";
@@ -98,6 +100,94 @@ suite("Extension smoke", () => {
       );
     } finally {
       diagnostics.dispose();
+      await vscode.commands.executeCommand("workbench.action.files.revert");
+    }
+  });
+
+  test("reviews snippets without replacing surrounding text or closing the user's editor", async () => {
+    const file = "fixture.css";
+    const doc = await vscode.workspace.openTextDocument(
+      vscode.Uri.joinPath(vscode.workspace.workspaceFolders![0].uri, file),
+    );
+    const editor = await vscode.window.showTextDocument(doc, {
+      preview: false,
+    });
+    const original = doc.getText();
+    const change = {
+      type: "PreviewFix" as const,
+      payload: {
+        file,
+        original: "red",
+        fixed: "blue",
+        description: "Change color",
+        fixId: "review",
+      },
+    };
+    const diff = () =>
+      vscode.window.tabGroups.all
+        .flatMap((g) => g.tabs)
+        .find((t) => t.input instanceof vscode.TabInputTextDiff);
+    const preview = async (choice: string) => {
+      await waitUntil(() => !!diff());
+      const input = diff()!.input as vscode.TabInputTextDiff;
+      assert.equal(
+        (await vscode.workspace.openTextDocument(input.original)).getText(),
+        original,
+      );
+      assert.equal(
+        (await vscode.workspace.openTextDocument(input.modified)).getText(),
+        original.replace("red", "blue"),
+      );
+      return choice;
+    };
+    try {
+      assert.equal(
+        await handlePreviewFix(change, () => preview("Reject")),
+        false,
+      );
+      assert.equal(doc.getText(), original);
+      assert.equal(
+        await handlePreviewFix(change, () => preview("Apply")),
+        true,
+      );
+      assert.equal(doc.getText(), original.replace("red", "blue"));
+      await waitUntil(() => !diff());
+      assert.equal(
+        vscode.window.activeTextEditor?.document.uri.toString(),
+        editor.document.uri.toString(),
+      );
+      assert.equal(await handlePreviewFix(change, async () => "Apply"), false);
+    } finally {
+      await vscode.window.showTextDocument(doc);
+      await vscode.commands.executeCommand("workbench.action.files.revert");
+    }
+  });
+
+  test("rejects stale source edits during approval", async () => {
+    const file = "fixture.css";
+    const doc = await vscode.workspace.openTextDocument(
+      vscode.Uri.joinPath(vscode.workspace.workspaceFolders![0].uri, file),
+    );
+    await vscode.window.showTextDocument(doc);
+    const original = doc.getText();
+    const change = {
+      type: "ApplySourceFix" as const,
+      payload: {
+        file,
+        edits: [{ range: { sl: 2, sc: 10, el: 2, ec: 13 }, newText: "blue" }],
+      },
+    };
+    try {
+      const result = await handleApplySourceFix(change, async () => {
+        const edit = new vscode.WorkspaceEdit();
+        edit.insert(doc.uri, doc.positionAt(0), "/* local */");
+        await vscode.workspace.applyEdit(edit);
+        return "Apply";
+      });
+      assert.equal(result, false);
+      assert.equal(doc.getText(), "/* local */" + original);
+    } finally {
+      await vscode.window.showTextDocument(doc);
       await vscode.commands.executeCommand("workbench.action.files.revert");
     }
   });

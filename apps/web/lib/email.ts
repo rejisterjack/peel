@@ -10,7 +10,18 @@ function getResend(): Resend {
 }
 
 const FROM = "Peel <noreply@rejisterjack.com>";
-const BASE_URL = process.env.NEXTAUTH_URL || "https://peel.rejisterjack.com";
+const BASE_URL = (
+  process.env.NEXTAUTH_URL || "https://peel.rejisterjack.com"
+).replace(/\/+$/, "");
+
+function escapeHtml(value: string) {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
 
 type EmailResult =
   | { success: true; id: string }
@@ -37,8 +48,10 @@ async function send(
       logger.error("Resend error:", error);
       return { success: false, error: error.message };
     }
-    logger.info(`Email sent to ${to}: ${data?.id}`);
-    return { success: true, id: data?.id || "" };
+    if (!data?.id)
+      return { success: false, error: "Email provider returned no message id" };
+    logger.info("Email accepted by provider");
+    return { success: true, id: data.id };
   } catch (err) {
     logger.error("Email send failed:", err);
     return { success: false, error: String(err) };
@@ -75,7 +88,7 @@ export async function sendVerificationEmail(
   token: string,
   name?: string,
 ): Promise<EmailResult> {
-  const verifyUrl = `${BASE_URL}/verify-email?token=${token}`;
+  const verifyUrl = `${BASE_URL}/verify-email?token=${encodeURIComponent(token)}`;
   return send(
     email,
     "Verify your email — Peel",
@@ -87,7 +100,7 @@ export async function sendVerificationEmail(
         <p>Verify your email to get started</p>
       </div>
       <div class="body">
-        <p>Hey${name ? ` ${name}` : ""},</p>
+        <p>Hey${name ? ` ${escapeHtml(name)}` : ""},</p>
         <p>Thanks for signing up! Click the button below to verify your email address. This link expires in 24 hours.</p>
         <a href="${verifyUrl}" class="button">Verify Email</a>
         <p>If the button doesn't work, paste this link into your browser:</p>
@@ -107,7 +120,7 @@ export async function sendPasswordResetEmail(
   token: string,
   name?: string,
 ): Promise<EmailResult> {
-  const resetUrl = `${BASE_URL}/reset-password?token=${token}`;
+  const resetUrl = `${BASE_URL}/reset-password?token=${encodeURIComponent(token)}`;
   return send(
     email,
     "Reset your password — Peel",
@@ -119,7 +132,7 @@ export async function sendPasswordResetEmail(
         <p>A reset was requested for your account</p>
       </div>
       <div class="body">
-        <p>Hey${name ? ` ${name}` : ""},</p>
+        <p>Hey${name ? ` ${escapeHtml(name)}` : ""},</p>
         <p>Click the button below to set a new password. This link expires in 1 hour.</p>
         <a href="${resetUrl}" class="button">Reset Password</a>
         <p>If the button doesn't work, paste this link into your browser:</p>
@@ -149,7 +162,7 @@ export async function sendWelcomeEmail(
         <p>Your Peel account is ready</p>
       </div>
       <div class="body">
-        <p>Hey${name ? ` ${name}` : ""},</p>
+        <p>Hey${name ? ` ${escapeHtml(name)}` : ""},</p>
         <p>Your account is set up and ready to go. Here's what you can do next:</p>
         <p><strong style="color:#fff;">Install the extension</strong> — Grab it from the Chrome Web Store and start debugging.</p>
         <p><strong style="color:#fff;">Explore all ${TOOL_COUNT} tools</strong> — CSS debugging, accessibility checks, performance profiling, and more.</p>
@@ -180,10 +193,10 @@ export async function sendReferralNotificationEmail(
         <p>Your referral code was just used</p>
       </div>
       <div class="body">
-        <p>Great news! Someone${referredName ? ` (${referredName})` : ""} signed up using your referral code.</p>
-        <p>Your code: <span class="code-box">${referralCode}</span></p>
+        <p>Great news! Someone${referredName ? ` (${escapeHtml(referredName)})` : ""} signed up using your referral code.</p>
+        <p>Your code: <span class="code-box">${escapeHtml(referralCode)}</span></p>
         <p>Keep sharing to unlock more rewards. Share your code with colleagues and friends:</p>
-        <p style="font-size:15px;font-weight:700;color:#06b6d4;">${referralCode}</p>
+        <p style="font-size:15px;font-weight:700;color:#06b6d4;">${escapeHtml(referralCode)}</p>
       </div>
       <div class="footer">
         <p>&copy; 2026 Peel</p>

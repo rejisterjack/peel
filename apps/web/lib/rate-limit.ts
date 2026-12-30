@@ -45,7 +45,7 @@ export class MemoryRateLimiter implements RateLimiter {
     limit: number,
     windowSeconds: number,
   ): Promise<RateLimitResult> {
-    const key = `${identifier}`;
+    const key = `${limit}:${windowSeconds}:${identifier}`;
     const now = Date.now();
     const windowMs = windowSeconds * 1000;
     let bucket = this.hits.get(key);
@@ -129,12 +129,14 @@ export class UpstashRateLimiter implements RateLimiter {
       client = new this.RatelimitCtor({
         redis: this.redis,
         limiter: this.slidingWindow(limit, `${windowSeconds} s`),
-        prefix: "fdh:",
+        prefix: `fdh:${key}`,
       }) as UpstashClient;
       this.clients.set(key, client);
     }
 
     const result = await client.limit(identifier);
+    // The SDK can permit requests on timeout. A timeout is not a quota decision.
+    if (result.reason === "timeout") throw new Error("Rate limit timed out");
     return {
       success: result.success,
       limit,
@@ -147,7 +149,7 @@ export class UpstashRateLimiter implements RateLimiter {
 // Minimal structural type covering the only method we call on the Upstash
 // Ratelimit client. Keeps us decoupled from the library's exact return shape.
 interface UpstashClient {
-  limit: (id: string) => Promise<RateLimitResult>;
+  limit: (id: string) => Promise<RateLimitResult & { reason?: string }>;
 }
 
 // Lazily resolve the active limiter. Doing this at module load time would
@@ -222,9 +224,16 @@ export function getClientIdentifier(req: Request | NextRequest): string {
  */
 export async function enforceRateLimit(
   req: Request | NextRequest,
-  opts: { limit: number; windowSeconds: number; identifierSuffix?: string },
+  opts: {
+    limit: number;
+    windowSeconds: number;
+    identifierSuffix?: string;
+    accountKey?: string;
+  },
 ): Promise<Response | null> {
-  const ip = getClientIdentifier(req);
+  const ip = opts.accountKey
+    ? `account:${opts.accountKey}`
+    : getClientIdentifier(req);
   const identifier = opts.identifierSuffix
     ? `${ip}:${opts.identifierSuffix}`
     : ip;
@@ -240,11 +249,17 @@ export async function enforceRateLimit(
     );
   }
 
-  const result = await limiter.limit(
-    identifier,
-    opts.limit,
-    opts.windowSeconds,
-  );
+  let result: RateLimitResult;
+  try {
+    result = await limiter.limit(identifier, opts.limit, opts.windowSeconds);
+  } catch {
+    return Response.json(
+      {
+        error: "Request limits are temporarily unavailable. Please try again.",
+      },
+      { status: 503, headers: { "Retry-After": "30" } },
+    );
+  }
 
   if (!result.success) {
     const retryAfterSeconds = Math.max(
