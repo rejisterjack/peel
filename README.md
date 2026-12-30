@@ -1,10 +1,10 @@
 # Peel
 
-> 52 professional visual debugging tools in one Manifest V3 browser
-> extension — plus a VS Code bridge, an AI agent surface, and a free
-> marketing/account site.
+Inspect the DOM, edit CSS and profile pages with 52 browser tools. Pair the extension with VS Code to apply an edit to a local file, or use the MCP server for browser automation.
 
-[![CI](https://github.com/rejisterjack/peel/actions/workflows/web-ci.yml/badge.svg)](.github/workflows/web-ci.yml)
+[Get started](#quickstart) · [Contribute](CONTRIBUTING.md) · [Get help](SUPPORT.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+
+[![Website CI](https://github.com/rejisterjack/peel/actions/workflows/web-ci.yml/badge.svg)](.github/workflows/web-ci.yml)
 
 **Peel** is a Bun + Turborepo monorepo that ships **four
 surfaces** working together: a flagship browser extension, a VS Code bridge
@@ -70,9 +70,9 @@ Accounts and referrals live only on the marketing/account site.
 
 ```sh
 # 1. Install
-git clone <this-repo> peel
+git clone https://github.com/rejisterjack/peel.git
 cd peel
-bun install
+bun install --frozen-lockfile
 
 # 2. Configure the web app (only apps/web needs env vars)
 cp apps/web/.env.example apps/web/.env
@@ -138,3 +138,11 @@ A production publish runs on that same push when the commit subject matches the 
 - [`chrome-devtools-mcp`](https://github.com/ChromeDevTools/chrome-devtools-mcp) by Google
 - [WXT](https://wxt.dev) — Web Extension Toolkit
 - [shadcn/ui](https://ui.shadcn.com) — UI components
+
+## Community
+
+[Report a bug](https://github.com/rejisterjack/peel/issues/new?template=bug_report.yml) · [Request a feature](https://github.com/rejisterjack/peel/issues/new?template=feature_request.yml) · [Improve the docs](https://github.com/rejisterjack/peel/issues/new?template=documentation.yml)
+
+Read the [contribution guide](CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md). For sensitive findings, [report privately](https://github.com/rejisterjack/peel/security/advisories/new).
+
+[Release verification](docs/status/RELEASE_VERIFICATION.md) · [Project status](docs/status/PROJECT_STATUS_REPORT.md) · [Licenses](#license)
