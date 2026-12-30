@@ -40,7 +40,7 @@ env = dict(
     NEXT_TELEMETRY_DISABLED="1", TURBO_TELEMETRY_DISABLED="1",
     CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS="1", CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS="1",
     NEXTAUTH_SECRET=secrets.token_hex(32), NEXTAUTH_URL="http://localhost:18102",
-    ALLOW_MEMORY_RATE_LIMIT="true", PEEL_TEST_PORT="18156",
+    AUTH_TRUST_HOST="true", ALLOW_MEMORY_RATE_LIMIT="true", PEEL_TEST_PORT="18156",
     DATABASE_URL="postgresql://unused:unused@127.0.0.1:1/unused",
 )
 # Never run the disposable service on a remote Docker context.
@@ -120,6 +120,10 @@ def web_checks():
             finally:
                 server.terminate()
                 server.wait(timeout=20)
+        # A rejected Host can still render unauthenticated pages successfully.
+        run("auth-runtime", [sys.executable, "-I", "-c",
+            "import pathlib,sys; sys.exit('UntrustedHost' in pathlib.Path(sys.argv[1]).read_text())",
+            out / "web-server.log"])
     finally:
         run("postgres-stop", ["docker", "stop", "--timeout", "3", name])
 
@@ -196,7 +200,8 @@ def verify():
         for script in ["lint", "check-types", "build"]:
             bun("mcp-" + script, "apps/mcp", script)
         run("mcp-unit", ["node", "--test", "build/tests/ToolHandler.test.js",
-                         "build/tests/telemetry/ClearcutLogger.test.js"], "apps/mcp")
+                         "build/tests/telemetry/ClearcutLogger.test.js",
+                         "build/tests/telemetry/transformation.test.js"], "apps/mcp")
         run("mcp-version", ["node", "build/src/bin/chrome-devtools-mcp.js", "--version"], "apps/mcp")
         web_checks()
 

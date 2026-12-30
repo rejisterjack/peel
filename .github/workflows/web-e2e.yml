@@ -26,6 +26,7 @@ jobs:
       DATABASE_URL: "postgresql://user:pass@localhost:5432/db?sslmode=disable"
       NEXTAUTH_SECRET: "ci-not-a-real-secret-just-for-build"
       NEXTAUTH_URL: "http://localhost:7393"
+      AUTH_TRUST_HOST: "true"
       GOOGLE_CLIENT_ID: "ci-placeholder"
       GOOGLE_CLIENT_SECRET: "ci-placeholder"
       GITHUB_CLIENT_ID: "ci-placeholder"
