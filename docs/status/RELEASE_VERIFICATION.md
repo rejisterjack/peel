@@ -20,7 +20,13 @@
 
 A temporary VS Code 1.150 profile loaded a scratch copy of the VSIX on port 18158. The harness redirected only the Copy Bridge Auth Token command’s clipboard write to memory. A fresh Chromium profile loaded the production extension. The test entered the token and port through Settings, reconnected and waited for Connected. CSS Editor selected the fixture’s main element, opened Typography and changed red to blue. After confirming fixture.css in Sync to VS Code, the test verified the exact document text in VS Code. Get Page Context returned the fixture title and URL in the editor output. Disabling the bridge cleared the worker’s connected state.
 
-The test exposed loss of binary storage values across Chrome contexts and shadow DOM click retargeting. A unit regression now covers JSON storage and the Chromium smoke script edits a heading through the panel. The full VS Code pairing harness was disposable. Firefox was absent from local applications and the browser cache.
+The test exposed loss of binary storage values across Chrome contexts and shadow DOM click retargeting. A unit regression now covers JSON storage and the Chromium smoke script edits a heading through the panel. The full VS Code pairing harness was disposable.
+
+## Firefox runtime check
+
+Playwright downloaded Firefox 150.0.2 (build 1522) into a temporary directory. Every launch used elevated shell permissions (`require_escalated`) and a fresh profile. Headed and headless launches timed out before the add-on could load. A blank browser without Peel also timed out. macOS reported `Operation not permitted` while issuing a sandbox extension for `plugin-container.app`. Headless logs also reported `RenderCompositorSWGL failed mapping default framebuffer`.
+
+The Firefox archive and manifest checks passed. Runtime verification still requires a working Firefox host. Load the package temporarily, run DOM Outliner on a local page and confirm Stop all removes its outlines.
 
 ## Artifacts
 
