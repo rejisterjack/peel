@@ -18,7 +18,7 @@ Peel is a browser developer tools extension. We respect your privacy and collect
 
 ### What is stored locally
 
-All extension data is stored exclusively in your browser's local storage (`chrome.storage.local`):
+Peel keeps settings in browser storage. Active tools belong to the current document, and recordings use IndexedDB.
 
 - **Settings**: Theme preference, tool configurations
 - **AI Configuration**: Model and provider selection (only stored locally).
@@ -30,7 +30,7 @@ All extension data is stored exclusively in your browser's local storage (`chrom
   when you click "Post to PR" to add a comment via the GitHub API.
 - **VS Code Bridge Token**: Encrypted at rest. Required to authenticate the
   localhost WebSocket connection to the VS Code extension.
-- **Tool State**: Which tools are active
+- **Tool State**: Active tool state lives in memory on the inspected page and resets on reload.
 - **Session Recordings**: Debugging session events (stored in IndexedDB, max 100MB)
 - **Visual Regression Baselines**: Screenshot comparisons (stored locally)
 
@@ -64,17 +64,17 @@ Telemetry is **off by default**. If you opt in, the extension sends anonymous ev
 
 ## Permissions
 
-| Permission                  | Why                                                     |
-| --------------------------- | ------------------------------------------------------- |
-| `activeTab`                 | Access current tab for DOM inspection                   |
-| `storage`                   | Save settings and tool state locally                    |
-| `tabs`                      | Communicate between popup/content/background scripts    |
-| `scripting`                 | Inject content scripts for tool overlays                |
-| `clipboardWrite`            | Copy tool output (selectors, colors, code) to clipboard |
-| `notifications`             | Notify when long-running tools complete                 |
-| `contextMenus`              | Right-click menu to activate tools                      |
-| `sidePanel`                 | Show tools in Chrome side panel                         |
-| `http://*/*`, `https://*/*` | Inspect elements and inject overlays on any page        |
+| Permission                  | Why                                                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `activeTab`                 | Access current tab for DOM inspection                                                                        |
+| `storage`                   | Save settings and preferences locally                                                                        |
+| `tabs`                      | Communicate between popup/content/background scripts                                                         |
+| `scripting`                 | Inject content scripts for tool overlays                                                                     |
+| `clipboardWrite`            | Copy tool output (selectors, colors, code) to clipboard                                                      |
+| `notifications`             | Notify when long-running tools complete                                                                      |
+| `contextMenus`              | Right-click menu to activate tools                                                                           |
+| `sidePanel`                 | Show tools in Chrome side panel                                                                              |
+| `http://*/*`, `https://*/*` | Optional host patterns. Tools use temporary access after a toolbar action, shortcut or context menu command. |
 
 ## Third-Party Services
 

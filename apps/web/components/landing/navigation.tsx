@@ -14,10 +14,10 @@ const navLinks = [
   { label: "Compare", href: "/compare" },
   { label: "Blog", href: "/blog" },
   { label: "FAQ", href: "#faq" },
+  { label: "Log in", href: "/login" },
 ];
 
-const DOWNLOAD_URL =
-  "https://github.com/rejisterjack/peel/releases";
+const DOWNLOAD_URL = "https://github.com/rejisterjack/peel/releases";
 const GITHUB_URL = "https://github.com/rejisterjack/peel";
 
 export default function Navigation() {

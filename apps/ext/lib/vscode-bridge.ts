@@ -23,6 +23,14 @@ type StatusHandler = (connected: boolean) => void;
  *      queued and incoming non-auth messages are ignored.
  */
 export class VSCodeBridge {
+  private relayToWorker = false;
+
+  /** Page tools share the authenticated background socket, never its token. */
+  useWorkerConnection(connected: boolean): void {
+    this.relayToWorker = true;
+    this._connected = this._authed = connected;
+  }
+
   private ws: WebSocket | null = null;
   private url: string;
   private handlers: Set<MessageHandler> = new Set();
@@ -76,7 +84,7 @@ export class VSCodeBridge {
    * configured (the user must set one in Settings → Bridge first).
    */
   async connect(): Promise<boolean> {
-    if (this._connecting) return false;
+    if (this.relayToWorker || this._connecting) return false;
     this._connecting = true;
     this._authed = false;
     this.outbox = [];
@@ -85,7 +93,9 @@ export class VSCodeBridge {
     // opening the socket so it's available in onopen.
     const token = await getBridgeToken().catch(() => "");
     if (!token) {
-      console.warn("[Peel Bridge] No auth token configured — skipping connect.");
+      console.warn(
+        "[Peel Bridge] No auth token configured — skipping connect.",
+      );
       this._connecting = false;
       this.notifyStatus(false);
       this.scheduleReconnect();
@@ -105,7 +115,6 @@ export class VSCodeBridge {
       this.reconnectAttempts = 0;
       this._connected = true;
       this._connecting = false;
-      this.notifyStatus(true);
       // The very first frame must be Auth.
       this.ws!.send(
         JSON.stringify({
@@ -150,6 +159,7 @@ export class VSCodeBridge {
         const type = (parsed as { type?: string }).type;
         if (type === "AuthOk") {
           this._authed = true;
+          this.notifyStatus(true);
           this.startHeartbeat();
           this.flushOutbox();
           return;
@@ -162,6 +172,7 @@ export class VSCodeBridge {
           // storm. The server will keep dropping our other messages until
           // we re-Auth, which the next connect() (after token update) does.
           this._authed = false;
+          this.notifyStatus(false);
           return;
         }
         if (type === "Pong") {
@@ -230,6 +241,18 @@ export class VSCodeBridge {
    * sent before auth completes are queued and flushed on `AuthOk`.
    */
   send(message: VSCodeMessage): boolean {
+    if (this.relayToWorker) {
+      if (!this.authed) return false;
+      void browser.runtime
+        .sendMessage({ type: "VSCODE_MESSAGE", message })
+        .then(
+          (result) => {
+            if (!result?.success) this.useWorkerConnection(false);
+          },
+          () => this.useWorkerConnection(false),
+        );
+      return true;
+    }
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
       return false;
     }
@@ -260,7 +283,10 @@ export class VSCodeBridge {
   }
 
   jumpToSource(file: string, line: number, column: number): void {
-    this.send({ type: "JumpToSource", payload: { file, line, column } });
+    this.send({
+      type: "JumpToSource",
+      payload: { file, line: Math.max(1, line ?? 1), column },
+    });
   }
 
   openInEditor(file: string, line?: number, column?: number): void {

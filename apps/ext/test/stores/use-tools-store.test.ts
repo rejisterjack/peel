@@ -1,9 +1,23 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 import { useToolsStore } from "@/stores/use-tools-store";
 
 describe("useToolsStore", () => {
+  afterEach(() => vi.restoreAllMocks());
   beforeEach(() => {
+    vi.spyOn(browser.runtime, "sendMessage").mockResolvedValue({
+      success: true,
+    });
     useToolsStore.setState({ activeTools: {} });
+  });
+
+  it("keeps the switch off and reports a refused activation", async () => {
+    vi.mocked(browser.runtime.sendMessage).mockResolvedValueOnce({
+      success: false,
+      error: "Access denied",
+    });
+    await useToolsStore.getState().activateTool("dom-outliner");
+    expect(useToolsStore.getState().activeTools).toEqual({});
+    expect(useToolsStore.getState().lastPermissionError).toBe("Access denied");
   });
 
   it("starts with no active tools", () => {
@@ -71,7 +85,9 @@ describe("useToolsStore", () => {
     await useToolsStore.getState().activateTool("css-inspector");
     await useToolsStore.getState().activateTool("dom-outliner");
     useToolsStore.getState().deactivateCategory("css");
-    expect(useToolsStore.getState().activeTools["css-inspector"]).toBeUndefined();
+    expect(
+      useToolsStore.getState().activeTools["css-inspector"],
+    ).toBeUndefined();
     expect(useToolsStore.getState().activeTools["dom-outliner"]?.active).toBe(
       true,
     );

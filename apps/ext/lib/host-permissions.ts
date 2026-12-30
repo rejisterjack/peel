@@ -1,61 +1,49 @@
-/**
- * Optional host permissions — tools only run on origins the user enables.
- */
-
-export function originPatternFromUrl(url: string): string | null {
+/** Inspect the current document without injecting code or acquiring access. */
+export async function readToolState(tabId: number) {
   try {
-    const u = new URL(url);
-    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
-    return `${u.origin}/*`;
+    const result = await browser.tabs.sendMessage(tabId, { type: "BG_PING" });
+    if (result?.pong) {
+      return result as {
+        pong: true;
+        activeTools: string[];
+        states: Record<
+          string,
+          {
+            active: true;
+            config: Record<string, unknown>;
+            activatedAt: number;
+            toolId: string;
+          }
+        >;
+      };
+    }
   } catch {
-    return null;
+    // No receiver before the first tool is run or after navigating away.
   }
-}
-
-export async function hasHostAccess(url: string): Promise<boolean> {
-  const pattern = originPatternFromUrl(url);
-  if (!pattern) return false;
-  return browser.permissions.contains({ origins: [pattern] });
+  return null;
 }
 
 /**
- * Request host access for the given tab URL. Must be called from a user gesture.
+ * Only a user-invoked tool can install the runner. The browser enforces the
+ * temporary activeTab grant or an explicit site grant on executeScript.
  */
-export async function requestHostAccess(url: string): Promise<boolean> {
-  const pattern = originPatternFromUrl(url);
-  if (!pattern) return false;
-  const already = await browser.permissions.contains({ origins: [pattern] });
-  if (already) return true;
-  return browser.permissions.request({ origins: [pattern] });
-}
-
-export async function ensureActiveTabHostAccess(): Promise<{
-  ok: boolean;
-  reason?: string;
-}> {
-  const [tab] = await browser.tabs.query({
-    active: true,
-    currentWindow: true,
-  });
-  if (!tab?.id || !tab.url) {
-    return { ok: false, reason: "No active tab" };
-  }
-  const granted = await requestHostAccess(tab.url);
-  if (!granted) {
-    return {
-      ok: false,
-      reason: "Host permission denied. Enable this site to use tools.",
-    };
-  }
-  // Nudge content script injection after grant.
+export async function ensureToolRunner(tabId: number) {
+  const state = await readToolState(tabId);
+  if (state) return state;
   try {
     await browser.scripting.executeScript({
-      target: { tabId: tab.id },
+      target: { tabId },
       files: ["/content-scripts/content.js"],
     });
   } catch {
-    // Content script may already be registered via manifest matches once
-    // optional host permission is granted; ignore injection failures.
+    throw new Error(
+      "Open Peel from the toolbar on a regular web page to allow access to this tab.",
+    );
   }
-  return { ok: true };
+  const ready = await readToolState(tabId);
+  if (!ready)
+    throw new Error(
+      "Peel could not connect to the page. Reload the tab and try again.",
+    );
+  return ready;
 }

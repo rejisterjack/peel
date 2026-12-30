@@ -1,8 +1,9 @@
+import { getBridge } from "@/lib/vscode-bridge";
 import { ToolRunner } from "@/content/tool-runner";
 import type { PageContextData } from "@/lib/messaging/types";
 
 export default defineContentScript({
-  matches: ["<all_urls>"],
+  registration: "runtime",
   runAt: "document_idle",
 
   main(ctx) {
@@ -16,7 +17,7 @@ export default defineContentScript({
 
     // Initialize the tool runner
     const runner = new ToolRunner({
-      onInvalidated: ctx.onInvalidated,
+      onInvalidated: (cleanup) => ctx.onInvalidated(cleanup),
     });
 
     // Right-click element tracking
@@ -54,16 +55,29 @@ export default defineContentScript({
       const msg = message as {
         type: string;
         toolId?: string;
+        bridgeConnected?: boolean;
+        connected?: boolean;
         config?: Record<string, unknown>;
       };
 
       switch (msg.type) {
-        case "BG_ACTIVATE_TOOL":
-          if (msg.toolId) {
-            runner.activate(msg.toolId, msg.config);
-          }
+        case "VSCODE_STATUS":
+          getBridge().useWorkerConnection(!!msg.connected);
           sendResponse({ success: true });
           return false;
+        case "BG_ACTIVATE_TOOL":
+          getBridge().useWorkerConnection(!!msg.bridgeConnected);
+          if (!msg.toolId) {
+            sendResponse({ success: false, error: "Missing tool id" });
+            return false;
+          }
+          void runner.activate(msg.toolId, msg.config).then(
+            () => {
+              sendResponse({ success: runner.isActive(msg.toolId!) });
+            },
+            (error) => sendResponse({ success: false, error: String(error) }),
+          );
+          return true;
 
         case "BG_DEACTIVATE_TOOL":
           if (msg.toolId) {
@@ -78,7 +92,11 @@ export default defineContentScript({
           return false;
 
         case "BG_PING":
-          sendResponse({ pong: true, activeTools: runner.getActiveToolIds() });
+          sendResponse({
+            pong: true,
+            activeTools: runner.getActiveToolIds(),
+            states: runner.getStates(),
+          });
           return false;
 
         case "BG_TOOL_STATE_CHANGED":
@@ -513,9 +531,7 @@ async function handleVSCodeRequest(
             if (fiber.child) walkFiber(fiber.child, depth + 1);
             if (fiber.sibling) walkFiber(fiber.sibling, depth + 1);
           };
-          walkFiber(
-            (reactRoot as any as Record<string, unknown>)[fiberKey],
-          );
+          walkFiber((reactRoot as any as Record<string, unknown>)[fiberKey]);
         }
       }
       return {

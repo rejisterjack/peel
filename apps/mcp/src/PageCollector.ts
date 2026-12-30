@@ -348,7 +348,7 @@ class PageEventSubscriber {
         DevTools.IssuesManagerEvents.ISSUE_ADDED,
         {
           issue,
-          // @ts-ignore issues model is intentionally null
+          // @ts-expect-error The headless collector has no renderer issues model.
           issuesModel: null,
         },
       );

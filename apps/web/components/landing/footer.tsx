@@ -146,11 +146,9 @@ export default function Footer() {
         </div>
 
         <div className="flex flex-col items-start justify-between gap-3 border-t border-line-subtle py-6 text-xs text-text-muted sm:flex-row sm:items-center">
-          <p>
-            &copy; {new Date().getFullYear()} Peel. MIT Licensed.
-          </p>
+          <p>&copy; {new Date().getFullYear()} Peel. MIT Licensed.</p>
           <p className="font-mono">
-            Manifest V3 · No telemetry · No data collection
+            Manifest V3 · Local tools · Telemetry off by default
           </p>
         </div>
       </Container>

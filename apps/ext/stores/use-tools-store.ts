@@ -1,8 +1,6 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
 import { toolMetadata } from "@/tools/metadata";
-import { chromeStorageAdapter } from "@/lib/storage";
-import { ensureActiveTabHostAccess } from "@/lib/host-permissions";
+import { useConnectionStore } from "./use-connection-store";
 
 interface ActiveTool {
   toolId: string;
@@ -28,148 +26,137 @@ interface ToolsState {
   clearPermissionError: () => void;
 }
 
-const chromeStorageAdapterInstance = chromeStorageAdapter<ToolsState>();
-
-function sendToolMessage(
+async function sendToolMessage(
   type: string,
   toolId?: string,
   config?: Record<string, unknown>,
 ) {
+  const tabId = useConnectionStore.getState().tabId;
   try {
-    const msg: Record<string, unknown> = { type };
-    if (toolId) msg.toolId = toolId;
-    if (config) msg.config = config;
-    browser.runtime.sendMessage(msg).catch(() => {});
-  } catch {
-    /* not in extension context */
+    const response = await browser.runtime.sendMessage({
+      type,
+      tabId,
+      toolId,
+      config,
+    });
+    if (!response?.success)
+      throw new Error(response?.error ?? "Peel could not reach the page.");
+    return tabId === useConnectionStore.getState().tabId;
+  } catch (error) {
+    if (tabId === useConnectionStore.getState().tabId) {
+      useToolsStore.setState({
+        lastPermissionError:
+          error instanceof Error ? error.message : String(error),
+      });
+    }
+    return false;
   }
 }
 
-export const useToolsStore = create<ToolsState>()(
-  persist(
-    (set, get) => ({
-      activeTools: {},
-      lastPermissionError: null,
-      clearPermissionError: () => set({ lastPermissionError: null }),
+// Active tools belong to a single document. Reload state from the content
+// runner when opening the popup, switching tabs or receiving a state change.
+export const useToolsStore = create<ToolsState>()((set, get) => ({
+  activeTools: {},
+  lastPermissionError: null,
+  clearPermissionError: () => set({ lastPermissionError: null }),
 
-      toggleTool: async (toolId) => {
-        const current = get().activeTools[toolId];
-        if (current?.active) {
-          get().deactivateTool(toolId);
-        } else {
-          await get().activateTool(toolId);
-        }
+  toggleTool: async (toolId) => {
+    const current = get().activeTools[toolId];
+    if (current?.active) {
+      get().deactivateTool(toolId);
+    } else {
+      await get().activateTool(toolId);
+    }
+  },
+
+  activateTool: async (toolId, config = {}) => {
+    set({ lastPermissionError: null });
+    if (toolId === "responsive-preview") {
+      const granted = await browser.permissions
+        .request({
+          permissions: ["debugger"],
+        })
+        .catch(() => false);
+      if (!granted) {
+        set({
+          lastPermissionError:
+            "Live reflow needs the debugger permission. Showing the size guide.",
+        });
+      }
+    }
+    if (!(await sendToolMessage("POPUP_ACTIVATE_TOOL", toolId, config))) return;
+    set((state) => ({
+      activeTools: {
+        ...state.activeTools,
+        [toolId]: {
+          toolId,
+          active: true,
+          config,
+          activatedAt: Date.now(),
+        },
       },
+    }));
+  },
 
-      activateTool: async (toolId, config = {}) => {
-        if (toolId === "responsive-preview") {
-          try {
-            const granted = await browser.permissions.request({
-              permissions: ["debugger"],
-            });
-            if (!granted) {
-              set({
-                lastPermissionError:
-                  "Live reflow needs the debugger permission. Showing the size guide.",
-              });
-            }
-          } catch {
-            // Non-extension contexts (unit tests) skip permission checks.
-          }
+  deactivateTool: (toolId) => {
+    void sendToolMessage("POPUP_DEACTIVATE_TOOL", toolId);
+    set((state) => {
+      const { [toolId]: _, ...rest } = state.activeTools;
+      return { activeTools: rest };
+    });
+  },
+
+  deactivateAll: () => {
+    void sendToolMessage("POPUP_DEACTIVATE_ALL");
+    set({ activeTools: {} });
+  },
+
+  deactivateCategory: (category) => {
+    const toDeactivate = Object.entries(get().activeTools)
+      .filter(
+        ([, v]) => v.active && toolMetadata[v.toolId]?.category === category,
+      )
+      .map(([, v]) => v.toolId);
+    for (const id of toDeactivate) {
+      void sendToolMessage("POPUP_DEACTIVATE_TOOL", id);
+    }
+    set((state) => {
+      const filtered: Record<string, ActiveTool> = {};
+      for (const [key, value] of Object.entries(state.activeTools)) {
+        if (toolMetadata[key]?.category !== category) {
+          filtered[key] = value;
         }
-        try {
-          const access = await ensureActiveTabHostAccess();
-          if (!access.ok) {
-            set({
-              lastPermissionError:
-                access.reason ?? "Host permission required for this site.",
-            });
-            return;
-          }
-        } catch {
-          // Non-extension contexts (unit tests) skip permission checks.
-        }
-        set({ lastPermissionError: null });
-        sendToolMessage("POPUP_ACTIVATE_TOOL", toolId, config);
-        set((state) => ({
-          activeTools: {
-            ...state.activeTools,
-            [toolId]: {
-              toolId,
-              active: true,
-              config,
-              activatedAt: Date.now(),
-            },
+      }
+      return { activeTools: filtered };
+    });
+  },
+
+  updateToolConfig: (toolId, config) => {
+    set((state) => {
+      const existing = state.activeTools[toolId];
+      if (!existing) return state;
+      return {
+        activeTools: {
+          ...state.activeTools,
+          [toolId]: {
+            ...existing,
+            config: { ...existing.config, ...config },
           },
-        }));
-      },
+        },
+      };
+    });
+  },
 
-      deactivateTool: (toolId) => {
-        sendToolMessage("POPUP_DEACTIVATE_TOOL", toolId);
-        set((state) => {
-          const { [toolId]: _, ...rest } = state.activeTools;
-          return { activeTools: rest };
-        });
-      },
-
-      deactivateAll: () => {
-        sendToolMessage("POPUP_DEACTIVATE_ALL");
-        set({ activeTools: {} });
-      },
-
-      deactivateCategory: (category) => {
-        const toDeactivate = Object.entries(get().activeTools)
-          .filter(
-            ([, v]) =>
-              v.active && toolMetadata[v.toolId]?.category === category,
-          )
-          .map(([, v]) => v.toolId);
-        for (const id of toDeactivate) {
-          sendToolMessage("POPUP_DEACTIVATE_TOOL", id);
-        }
-        set((state) => {
-          const filtered: Record<string, ActiveTool> = {};
-          for (const [key, value] of Object.entries(state.activeTools)) {
-            if (toolMetadata[key]?.category !== category) {
-              filtered[key] = value;
-            }
-          }
-          return { activeTools: filtered };
-        });
-      },
-
-      updateToolConfig: (toolId, config) => {
-        set((state) => {
-          const existing = state.activeTools[toolId];
-          if (!existing) return state;
-          return {
-            activeTools: {
-              ...state.activeTools,
-              [toolId]: {
-                ...existing,
-                config: { ...existing.config, ...config },
-              },
-            },
-          };
-        });
-      },
-
-      setToolError: (toolId, error) => {
-        set((state) => {
-          const existing = state.activeTools[toolId];
-          if (!existing) return state;
-          return {
-            activeTools: {
-              ...state.activeTools,
-              [toolId]: { ...existing, error },
-            },
-          };
-        });
-      },
-    }),
-    {
-      name: "fdh-tools-storage",
-      storage: chromeStorageAdapterInstance,
-    },
-  ),
-);
+  setToolError: (toolId, error) => {
+    set((state) => {
+      const existing = state.activeTools[toolId];
+      if (!existing) return state;
+      return {
+        activeTools: {
+          ...state.activeTools,
+          [toolId]: { ...existing, error },
+        },
+      };
+    });
+  },
+}));

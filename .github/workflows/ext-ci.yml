@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "apps/ext/**"
+      - "apps/web/scripts/extension-smoke.mjs"
       - "packages/bridge-protocol/**"
       - "packages/profiler-analyzer/**"
       - "packages/profiler-contract/**"
@@ -61,9 +62,19 @@ jobs:
         working-directory: apps/ext
         run: bun run build
 
+      - name: Build Firefox extension
+        working-directory: apps/ext
+        run: bun run build:firefox
+
       - name: Post-build smoke / e2e (manifest + catalog)
         working-directory: apps/ext
         run: bun run test:e2e
+
+      - name: Verify toolbar access and all 52 tools in Chromium
+        working-directory: apps/web
+        run: |
+          bunx playwright install --with-deps chromium
+          bun run test:extension
 
       - name: Bundle size budget
         working-directory: apps/ext

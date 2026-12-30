@@ -4,6 +4,7 @@ import pkg from "./package.json" with { type: "json" };
 import { toolCount } from "./tools/metadata";
 
 export default defineConfig({
+  manifestVersion: 3,
   modules: ["@wxt-dev/module-react"],
   manifest: ({ browser }) => ({
     name: "Peel",
@@ -22,11 +23,10 @@ export default defineConfig({
       "clipboardWrite",
       "notifications",
       "contextMenus",
-      "sidePanel",
+      ...(browser === "firefox" ? [] : ["sidePanel" as const]),
       "alarms",
     ],
-    // Opt-in per origin (Phase 2.2). Content scripts only inject after the
-    // user grants host access via "Enable on this site".
+    // Tools use temporary activeTab access. Additional origins are optional.
     // plausible.io is requested only when the user turns telemetry on.
     optional_host_permissions: [
       "http://*/*",
@@ -34,10 +34,12 @@ export default defineConfig({
       "https://plausible.io/*",
     ],
     // Requested when Responsive Preview is turned on. Denied: size guide only.
-    optional_permissions: ["debugger"],
-    side_panel: {
-      default_path: "sidepanel.html",
-    },
+    ...(browser === "firefox"
+      ? {}
+      : {
+          optional_permissions: ["debugger" as const],
+          side_panel: { default_path: "sidepanel.html" },
+        }),
     web_accessible_resources: [
       {
         resources: ["profiler-bridge-main-world.js"],

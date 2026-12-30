@@ -34,9 +34,9 @@ export function AuthShell({
           </Link>
         </div>
         {eyebrow && (
-          <div className="mb-3 text-center">
+          <h1 className="mb-3 text-center">
             <Eyebrow tone="brand">{eyebrow}</Eyebrow>
-          </div>
+          </h1>
         )}
         {children}
       </div>

@@ -201,7 +201,15 @@ export const commandPalette: ToolDefinition = {
     }
 
     function closePalette(): void {
-      if (!isOpen || disposed) return;
+      if (!isOpen) return;
+      if (!disposed) {
+        void browser.runtime
+          .sendMessage({
+            type: "POPUP_DEACTIVATE_TOOL",
+            toolId: "command-palette",
+          })
+          .catch(() => {});
+      }
       isOpen = false;
       if (panel) {
         removeOverlayElement(panel);
@@ -345,18 +353,9 @@ export const commandPalette: ToolDefinition = {
 
     function activateTool(toolId: string): void {
       closePalette();
-      // Previously: window.postMessage({ type: 'FDH_ACTIVATE_TOOL', toolId })
-      // — but nothing in the codebase listened for it, so the palette could
-      // not actually launch any tool. Route through the existing
-      // BG_ACTIVATE_TOOL message that content.ts already handles.
-      browser.runtime
-        .sendMessage({ type: "BG_ACTIVATE_TOOL", toolId })
-        .catch(() => {
-          // Content scripts can receive their own runtime messages; if this
-          // ever fails (older Chrome), fall back to the legacy postMessage so
-          // any future listener can pick it up.
-          window.postMessage({ type: "FDH_ACTIVATE_TOOL", toolId }, "*");
-        });
+      void browser.runtime
+        .sendMessage({ type: "POPUP_ACTIVATE_TOOL", toolId })
+        .catch((error) => console.warn("[Peel] Could not start tool", error));
     }
 
     function handleKeyDown(e: KeyboardEvent): void {
@@ -374,6 +373,7 @@ export const commandPalette: ToolDefinition = {
     }
 
     document.addEventListener("keydown", handleKeyDown, true);
+    openPalette();
 
     const cleanup = () => {
       if (disposed) return;

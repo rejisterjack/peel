@@ -1,3 +1,4 @@
+import { ensureToolRunner, readToolState } from "@/lib/host-permissions";
 import { TOOL_IDS } from "@/lib/constants";
 
 import {
@@ -10,22 +11,6 @@ import type { PageContextData } from "@/lib/messaging/types";
 import { getBridge, initBridge } from "@/lib/vscode-bridge";
 import { getSecret, migrateLegacySecrets } from "@/lib/secrets";
 import { flushTelemetry } from "@/lib/telemetry";
-
-/**
- * Read a persisted Zustand store from chrome.storage.local with a known shape.
- *
- * The chrome.storage.local.get() return type is `{ [key: string]: any }`,
- * but the indexed-access result is widened to `{}` when strict-mode tsc
- * touches it — leading to "Property 'state' does not exist on type '{}'" on
- * every read site. This helper does one cast at the boundary and gives the
- * call site the typed shape they expect.
- *
- * `T` is the persisted wrapper shape (typically `{ state: ..., version: ... }`).
- */
-async function _readStored<T = unknown>(key: string): Promise<T | undefined> {
-  const result = await browser.storage.local.get(key);
-  return result[key] as T | undefined;
-}
 
 async function setDeviceMetrics(
   tabId: number,
@@ -79,6 +64,17 @@ async function clearDeviceMetrics(tabId: number): Promise<void> {
 function registerBridgeRequestHandlers(): void {
   const bridge = getBridge();
 
+  bridge.onStatusChange((connected) => {
+    void browser.tabs.query({}).then((tabs) => {
+      for (const tab of tabs) {
+        if (tab.id)
+          void browser.tabs
+            .sendMessage(tab.id, { type: "VSCODE_STATUS", connected })
+            .catch(() => {});
+      }
+    });
+  });
+
   const forwardToContentScript = async (
     method: string,
     params: Record<string, unknown>,
@@ -90,6 +86,7 @@ function registerBridgeRequestHandlers(): void {
       method,
       params,
     });
+    if (response?.error) throw new Error(String(response.error));
     return response?.result ?? response;
   };
 
@@ -146,18 +143,6 @@ const COMMAND_TO_TOOL_ID: Record<string, string> = {
   "toggle-visual-regression": TOOL_IDS.visualRegression,
 };
 
-let pendingToggle: Promise<void> = Promise.resolve();
-const pendingDebounce = new Map<
-  string,
-  {
-    timer: ReturnType<typeof setTimeout>;
-    resolve: (value: { toolId: string; enabled: boolean }) => void;
-    payload: { toolId: string; config?: Record<string, unknown> };
-    tabId?: number;
-  }
->();
-const DEBOUNCE_MS = 100;
-
 async function getActiveTabId(): Promise<number | undefined> {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   return tab?.id;
@@ -195,128 +180,79 @@ function deepMergeSettings(
   return out;
 }
 
-async function getActiveToolsCount(tabId?: number): Promise<number> {
-  // The storage shape is global (not per-tab), so tabId is informational only.
-  // We accept it for API symmetry but read from the shared store.
-  void tabId;
-  const result = await browser.storage.local.get("fdh-tools-storage");
-  const state = result["fdh-tools-storage"] as { state?: any } | undefined;
-  if (!state?.state?.activeTools) return 0;
-  return Object.values(state.state.activeTools).filter(
-    (t: unknown) => (t as { active: boolean }).active,
-  ).length;
-}
-
 async function updateBadge(tabId?: number): Promise<void> {
   try {
-    const count = await getActiveToolsCount(tabId);
-    if (!tabId) {
-      tabId = await getActiveTabId();
-    }
+    tabId ??= await getActiveTabId();
     if (!tabId) return;
-
+    const count = (await readToolState(tabId))?.activeTools.length ?? 0;
     await browser.action.setBadgeText({
-      text: count > 0 ? String(count) : "",
+      text: count ? String(count) : "",
       tabId,
     });
-    await browser.action.setBadgeBackgroundColor({
-      color: count > 0 ? "#10B981" : "#6B7280",
-    });
+    await browser.action.setBadgeBackgroundColor({ color: "#10B981", tabId });
   } catch {
-    // Badge update can fail if tab is closed
+    // Tabs can disappear during navigation.
   }
 }
 
-async function actuallyToggleTool(
-  toolId: string,
-  config: Record<string, unknown> | undefined,
-  tabId: number,
-): Promise<{ toolId: string; enabled: boolean }> {
-  const result = await browser.storage.local.get("fdh-tools-storage");
-  const state = result["fdh-tools-storage"] as { state?: any } | undefined;
-  const activeTools = state?.state?.activeTools ?? {};
-  const wasActive = activeTools[toolId]?.active ?? false;
-  const newEnabled = !wasActive;
+// Serialize actions on the same document, including the first injection and
+// lazy imports. A stop issued while a tool is loading must run after it.
+const pending = new Map<number, Promise<unknown>>();
 
-  try {
-    if (newEnabled) {
-      await browser.tabs.sendMessage(tabId, {
-        type: "BG_ACTIVATE_TOOL",
-        toolId,
-        config,
-      });
-    } else {
-      await browser.tabs.sendMessage(tabId, {
-        type: "BG_DEACTIVATE_TOOL",
-        toolId,
-      });
+function runToolAction(
+  tabId: number,
+  action: "activate" | "deactivate" | "toggle" | "stop",
+  toolId?: string,
+  config?: Record<string, unknown>,
+) {
+  const run = async () => {
+    if (action !== "stop" && !toolId) throw new Error("Missing tool id");
+    let enabled = action === "activate";
+    if (enabled || action === "toggle") {
+      const current = await ensureToolRunner(tabId);
+      if (action === "toggle") enabled = !current.activeTools.includes(toolId!);
     }
-  } catch {
-    // Content script may not be injected
-  }
-
-  activeTools[toolId] = {
-    toolId,
-    active: newEnabled,
-    config: activeTools[toolId]?.config ?? config ?? {},
-    activatedAt: Date.now(),
-  };
-  await browser.storage.local.set({
-    "fdh-tools-storage": { state: { ...state?.state, activeTools } },
-  });
-
-  try {
-    await browser.runtime.sendMessage({
-      type: "BG_TOOL_STATE_CHANGED",
-      toolId,
-      enabled: newEnabled,
-    });
-  } catch {
-    // Popup may be closed
-  }
-
-  await updateBadge(tabId);
-  return { toolId, enabled: newEnabled };
-}
-
-function handleToggleTool(
-  payload: { toolId: string; config?: Record<string, unknown> },
-  sender?: chrome.runtime.MessageSender,
-): Promise<{ toolId: string; enabled: boolean }> {
-  const tabId = sender?.tab?.id;
-  if (!tabId) {
-    return getActiveTabId().then((id) => {
-      if (!id) return Promise.reject(new Error("No active tab"));
-      return debouncedToggle(payload, id);
-    });
-  }
-  return debouncedToggle(payload, tabId);
-}
-
-function debouncedToggle(
-  payload: { toolId: string; config?: Record<string, unknown> },
-  tabId: number,
-): Promise<{ toolId: string; enabled: boolean }> {
-  const key = `${payload.toolId}:${tabId}`;
-  const existing = pendingDebounce.get(key);
-  if (existing) {
-    clearTimeout(existing.timer);
-    existing.resolve({ toolId: payload.toolId, enabled: false });
-  }
-
-  return new Promise<{ toolId: string; enabled: boolean }>((resolve) => {
-    const timer = setTimeout(async () => {
-      pendingDebounce.delete(key);
-      await pendingToggle;
-      const promise = actuallyToggleTool(payload.toolId, payload.config, tabId);
-      pendingToggle = promise.then(
-        () => {},
-        () => {},
+    const response = await browser.tabs.sendMessage(
+      tabId,
+      action === "stop"
+        ? { type: "BG_DEACTIVATE_ALL" }
+        : enabled
+          ? {
+              type: "BG_ACTIVATE_TOOL",
+              toolId,
+              config,
+              bridgeConnected: getBridge().authed,
+            }
+          : { type: "BG_DEACTIVATE_TOOL", toolId },
+    );
+    if (!response?.success)
+      throw new Error(
+        response?.error ?? "The page did not confirm the tool change.",
       );
-      resolve(await promise);
-    }, DEBOUNCE_MS);
-    pendingDebounce.set(key, { timer, resolve, payload, tabId });
-  });
+    await updateBadge(tabId);
+    void browser.runtime
+      .sendMessage({
+        type: "BG_TOOL_STATE_CHANGED",
+        tabId,
+        toolId,
+        enabled,
+      })
+      .catch(() => {});
+    return action === "stop"
+      ? { success: true }
+      : { success: true, toolId, enabled };
+  };
+  const next = (pending.get(tabId) ?? Promise.resolve())
+    .then(run)
+    .catch((error) => ({
+      success: false,
+      error: error instanceof Error ? error.message : String(error),
+    }))
+    .finally(() => {
+      if (pending.get(tabId) === next) pending.delete(tabId);
+    });
+  pending.set(tabId, next);
+  return next;
 }
 
 async function getAIConfig(): Promise<{
@@ -534,58 +470,28 @@ export default defineBackground(() => {
     };
 
     switch (msg.type) {
+      case "DEVTOOLS_ACTIVATE_TOOL":
+      case "DEVTOOLS_DEACTIVATE_TOOL":
+      case "DEVTOOLS_DEACTIVATE_ALL":
       case "POPUP_ACTIVATE_TOOL":
-      case "POPUP_DEACTIVATE_TOOL": {
-        const isActivate = msg.type === "POPUP_ACTIVATE_TOOL";
-        const tabId = sender.tab?.id;
-        if (!tabId) {
-          getActiveTabId().then((id) => {
-            if (id) {
-              browser.tabs
-                .sendMessage(id, {
-                  type: isActivate ? "BG_ACTIVATE_TOOL" : "BG_DEACTIVATE_TOOL",
-                  toolId: msg.toolId,
-                  config: msg.config,
-                })
-                .catch(() => {});
-            }
-          });
-        } else {
-          browser.tabs
-            .sendMessage(tabId, {
-              type: isActivate ? "BG_ACTIVATE_TOOL" : "BG_DEACTIVATE_TOOL",
-              toolId: msg.toolId,
-              config: msg.config,
-            })
-            .catch(() => {});
-        }
-        handleToggleTool({ toolId: msg.toolId!, config: msg.config }, sender)
-          .then((result) => sendResponse(result))
-          .catch((err) => sendResponse({ error: String(err) }));
-        return true;
-      }
-
+      case "POPUP_DEACTIVATE_TOOL":
       case "POPUP_DEACTIVATE_ALL": {
-        const tabId = sender.tab?.id ?? undefined;
-        if (tabId) {
-          browser.tabs
-            .sendMessage(tabId, { type: "BG_DEACTIVATE_ALL" })
-            .catch(() => {});
-        }
-        browser.storage.local.get("fdh-tools-storage").then((result) => {
-          const state = result["fdh-tools-storage"] as
-            | { state?: any }
-            | undefined;
-          if (state?.state?.activeTools) {
-            for (const key of Object.keys(state.state.activeTools)) {
-              state.state.activeTools[key].active = false;
-            }
-            browser.storage.local.set({ "fdh-tools-storage": state });
-          }
-          updateBadge(tabId);
-        });
-        sendResponse({ success: true });
-        return false;
+        const action = msg.type.endsWith("_DEACTIVATE_ALL")
+          ? "stop"
+          : msg.type.endsWith("_DEACTIVATE_TOOL")
+            ? "deactivate"
+            : "activate";
+        void (async () => {
+          const tabId =
+            (sender.url?.startsWith(browser.runtime.getURL(""))
+              ? msg.tabId
+              : (sender.tab?.id ?? msg.tabId)) ?? (await getActiveTabId());
+          if (!tabId) throw new Error("No active tab");
+          return runToolAction(tabId, action, msg.toolId, msg.config);
+        })().then(sendResponse, (error) =>
+          sendResponse({ success: false, error: String(error) }),
+        );
+        return true;
       }
 
       case "SET_DEVICE_METRICS": {
@@ -628,24 +534,18 @@ export default defineBackground(() => {
         return false;
       }
 
-      case "POPUP_GET_TOOL_STATE": {
-        browser.storage.local.get("fdh-tools-storage").then((result) => {
-          const state = result["fdh-tools-storage"] as
-            | { state?: any }
-            | undefined;
-          const toolState = state?.state?.activeTools?.[msg.toolId!] ?? null;
-          sendResponse(toolState);
-        });
-        return true;
-      }
-
+      case "POPUP_GET_TOOL_STATE":
       case "POPUP_GET_ALL_TOOL_STATES": {
-        browser.storage.local.get("fdh-tools-storage").then((result) => {
-          const state = result["fdh-tools-storage"] as
-            | { state?: any }
-            | undefined;
-          sendResponse(state?.state?.activeTools ?? {});
-        });
+        void (async () => {
+          const tabId =
+            (sender.url?.startsWith(browser.runtime.getURL(""))
+              ? msg.tabId
+              : (sender.tab?.id ?? msg.tabId)) ?? (await getActiveTabId());
+          const states = (tabId && (await readToolState(tabId))?.states) || {};
+          return msg.type === "POPUP_GET_TOOL_STATE"
+            ? (states[msg.toolId!] ?? null)
+            : states;
+        })().then(sendResponse, () => sendResponse(null));
         return true;
       }
 
@@ -969,67 +869,6 @@ export default defineBackground(() => {
         return false;
       }
 
-      case "DEVTOOLS_ACTIVATE_TOOL": {
-        const tabId = msg.tabId;
-        if (tabId) {
-          browser.tabs
-            .sendMessage(tabId, {
-              type: "BG_ACTIVATE_TOOL",
-              toolId: msg.toolId,
-              config: msg.config,
-            })
-            .catch(() => {});
-          handleToggleTool(
-            { toolId: String(msg.toolId ?? ""), config: msg.config },
-            { tab: { id: Number(tabId) } } as chrome.runtime.MessageSender,
-          )
-            .then((result) => sendResponse(result))
-            .catch((err) => sendResponse({ error: String(err) }));
-        }
-        return true;
-      }
-
-      case "DEVTOOLS_DEACTIVATE_TOOL": {
-        const tabId = msg.tabId;
-        if (tabId) {
-          browser.tabs
-            .sendMessage(tabId, {
-              type: "BG_DEACTIVATE_TOOL",
-              toolId: msg.toolId,
-            })
-            .catch(() => {});
-          handleToggleTool({ toolId: msg.toolId! }, {
-            tab: { id: tabId },
-          } as chrome.runtime.MessageSender)
-            .then((result) => sendResponse(result))
-            .catch((err) => sendResponse({ error: String(err) }));
-        }
-        return true;
-      }
-
-      case "DEVTOOLS_DEACTIVATE_ALL": {
-        const tabId = msg.tabId;
-        if (tabId) {
-          browser.tabs
-            .sendMessage(tabId, { type: "BG_DEACTIVATE_ALL" })
-            .catch(() => {});
-          browser.storage.local.get("fdh-tools-storage").then((result) => {
-            const state = result["fdh-tools-storage"] as
-              | { state?: any }
-              | undefined;
-            if (state?.state?.activeTools) {
-              for (const key of Object.keys(state.state.activeTools)) {
-                state.state.activeTools[key].active = false;
-              }
-              browser.storage.local.set({ "fdh-tools-storage": state });
-            }
-            updateBadge(tabId);
-          });
-        }
-        sendResponse({ success: true });
-        return false;
-      }
-
       case "CONTENT_TOOL_RESULT":
       case "CONTENT_TOOL_ERROR": {
         browser.runtime.sendMessage(message).catch(() => {});
@@ -1066,9 +905,7 @@ export default defineBackground(() => {
       case "VSCODE_INIT_BRIDGE": {
         const payload = (message as { type: string; payload: { port: number } })
           .payload;
-        // initBridge now resolves only after the WebSocket is open + authed.
-        // The response is sent immediately; status is reflected via the
-        // connection store subscription.
+        // Acknowledge the attempt immediately. AuthOk controls connected status.
         void initBridge(payload.port).then(() =>
           registerBridgeRequestHandlers(),
         );
@@ -1076,9 +913,15 @@ export default defineBackground(() => {
         return false;
       }
 
+      case "VSCODE_DISCONNECT": {
+        getBridge().disconnect();
+        sendResponse({ success: true });
+        return false;
+      }
+
       case "VSCODE_GET_STATUS": {
         const bridge = getBridge();
-        sendResponse({ connected: bridge.connected });
+        sendResponse({ connected: bridge.authed });
         return false;
       }
 
@@ -1086,12 +929,13 @@ export default defineBackground(() => {
         const vscodeMsg = (message as { type: string; message: unknown })
           .message;
         const bridge = getBridge();
-        if (bridge.connected && vscodeMsg) {
+        const success =
+          bridge.authed &&
+          !!vscodeMsg &&
           bridge.send(
             vscodeMsg as import("@/lib/vscode-protocol").VSCodeMessage,
           );
-        }
-        sendResponse({ success: bridge.connected });
+        sendResponse({ success });
         return false;
       }
 
@@ -1157,6 +1001,25 @@ export default defineBackground(() => {
         panels = new Set();
         profilerPanelPorts.set(tabId, panels);
       }
+      if (!panels.size && !profilerBridgePorts.has(tabId)) {
+        void browser.scripting
+          .executeScript({
+            target: { tabId },
+            files: ["/content-scripts/profiler-bridge.js"],
+          })
+          .catch(() => {
+            for (const panel of profilerPanelPorts.get(tabId) ?? []) {
+              panel.postMessage({
+                from: "content",
+                payload: {
+                  type: "ERROR",
+                  error:
+                    "Open Peel from the toolbar on this page, then reopen the profiler.",
+                },
+              });
+            }
+          });
+      }
       panels.add(port);
 
       port.onMessage.addListener((msg: unknown) => {
@@ -1198,91 +1061,40 @@ export default defineBackground(() => {
   });
 
   browser.tabs.onUpdated.addListener((tabId, changeInfo) => {
-    if (changeInfo.status === "complete") {
-      updateBadge(tabId);
-    }
-    if (changeInfo.url) {
-      browser.storage.local.get("fdh-tools-storage").then((result) => {
-        const state = result["fdh-tools-storage"] as
-          | { state?: any }
-          | undefined;
-        if (state?.state?.activeTools) {
-          for (const key of Object.keys(state.state.activeTools)) {
-            state.state.activeTools[key].active = false;
-          }
-          browser.storage.local.set({ "fdh-tools-storage": state });
-        }
-        updateBadge(tabId);
-      });
-    }
+    if (changeInfo.status === "complete" || changeInfo.url)
+      void updateBadge(tabId);
   });
 
   browser.tabs.onRemoved.addListener((tabId) => {
-    updateBadge(tabId);
+    pending.delete(tabId);
   });
 
-  // Keyboard shortcuts
   browser.commands.onCommand.addListener((command, tab) => {
-    const toolId = COMMAND_TO_TOOL_ID[command];
-    if (toolId && tab?.id) {
-      handleToggleTool({ toolId }, { tab } as chrome.runtime.MessageSender);
-      return;
-    }
-
-    if (command === "disable-all-tools" && tab?.id) {
-      browser.tabs
-        .sendMessage(tab.id, { type: "BG_DEACTIVATE_ALL" })
-        .catch(() => {});
-      browser.storage.local.get("fdh-tools-storage").then((result) => {
-        const state = result["fdh-tools-storage"] as
-          | { state?: any }
-          | undefined;
-        if (state?.state?.activeTools) {
-          for (const key of Object.keys(state.state.activeTools)) {
-            state.state.activeTools[key].active = false;
-          }
-          browser.storage.local.set({ "fdh-tools-storage": state });
-        }
-        updateBadge(tab.id);
-      });
+    if (!tab?.id) return;
+    if (command === "disable-all-tools") {
+      void runToolAction(tab.id, "stop");
+    } else if (COMMAND_TO_TOOL_ID[command]) {
+      void runToolAction(tab.id, "toggle", COMMAND_TO_TOOL_ID[command]);
     }
   });
 
-  // Context menus
   browser.runtime.onInstalled.addListener(buildContextMenus);
-
   browser.contextMenus.onClicked.addListener((info, tab) => {
-    const menuItemId = String(info.menuItemId);
+    const id = String(info.menuItemId);
     const tabId = tab?.id;
     if (!tabId) return;
-
-    if (menuItemId === "fdh-inspect-element") {
-      handleToggleTool({ toolId: "element-inspector" }, {
-        tab,
-      } as chrome.runtime.MessageSender);
-    } else if (menuItemId === "fdh-copy-selector") {
-      browser.tabs
+    if (id === "fdh-copy-selector") {
+      void browser.tabs
         .sendMessage(tabId, { type: "BG_COPY_CSS_SELECTOR" })
         .catch(() => {});
-    } else if (menuItemId === "fdh-disable-all") {
-      browser.tabs
-        .sendMessage(tabId, { type: "BG_DEACTIVATE_ALL" })
-        .catch(() => {});
-      browser.storage.local.get("fdh-tools-storage").then((result) => {
-        const state = result["fdh-tools-storage"] as
-          | { state?: any }
-          | undefined;
-        if (state?.state?.activeTools) {
-          for (const key of Object.keys(state.state.activeTools)) {
-            state.state.activeTools[key].active = false;
-          }
-          browser.storage.local.set({ "fdh-tools-storage": state });
-        }
-        updateBadge(tabId);
-      });
-    } else if (menuItemId.startsWith("fdh-toggle-")) {
-      const toolId = menuItemId.slice("fdh-toggle-".length);
-      handleToggleTool({ toolId }, { tab } as chrome.runtime.MessageSender);
+    } else if (id === "fdh-disable-all") {
+      void runToolAction(tabId, "stop");
+    } else if (id === "fdh-inspect-element" || id.startsWith("fdh-toggle-")) {
+      const toolId =
+        id === "fdh-inspect-element"
+          ? "element-inspector"
+          : id.slice("fdh-toggle-".length);
+      void runToolAction(tabId, "toggle", toolId);
     }
   });
 

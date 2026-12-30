@@ -4,6 +4,12 @@
   "description": "Bridge between Peel browser extension and VS Code. Jump to source, apply fixes, and sync element selection.",
   "version": "0.0.1",
   "publisher": "fdh",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rejisterjack/peel.git",
+    "directory": "apps/vsx"
+  },
   "engines": {
     "vscode": "^1.118.0"
   },
@@ -11,7 +17,9 @@
     "Debuggers",
     "Programming Languages"
   ],
-  "activationEvents": [],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "icon": "images/icon.png",
   "main": "./dist/extension.js",
   "contributes": {
@@ -80,7 +88,7 @@
     "check-types": "tsc --noEmit",
     "lint": "eslint src --max-warnings=0",
     "test": "bun run check-types && bun test src/test/server.test.ts src/test/handlers.test.ts",
-    "test:vscode": "vscode-test"
+    "test:vscode": "bun run package && esbuild src/test/extension.test.ts --bundle --platform=node --external:vscode --outfile=out/test/extension.test.js && vscode-test"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",

@@ -27,7 +27,7 @@ function generateToken(): string {
 }
 
 export default defineContentScript({
-  matches: ["<all_urls>"],
+  registration: "runtime",
   runAt: "document_start",
 
   async main(ctx) {
@@ -72,6 +72,15 @@ export default defineContentScript({
     // Inject the MAIN-world script. keepInDom: true so it survives SPA navigations.
     try {
       await injectScript(MAIN_WORLD_SCRIPT_URL, { keepInDom: true });
+      // The panel's initial probe can arrive before this script is ready.
+      window.postMessage(
+        {
+          source: CONTENT_SOURCE,
+          token: sessionToken,
+          payload: { type: "DETECT_REACT" },
+        },
+        window.location.origin,
+      );
     } catch (err) {
       port.postMessage({
         from: "content",

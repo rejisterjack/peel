@@ -27,7 +27,7 @@ Protocol source of truth: `packages/bridge-protocol` (`@repo/bridge-protocol`).
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `lib/vscode-bridge.ts`           | WebSocket client singleton. `getBridge()` returns shared instance. Methods: `send()`, `jumpToSource()`, `openInEditor()` |
 | `lib/vscode-protocol.ts`         | Re-exports from `@repo/bridge-protocol` (back-compat)                                                                    |
-| `lib/host-permissions.ts`        | Optional host permission opt-in (`ensureActiveTabHostAccess`)                                                            |
+| `lib/host-permissions.ts`        | User-triggered, tab-specific injection (`ensureToolRunner`)                                                              |
 | `lib/element-source-resolver.ts` | Resolves HTMLElement → `{ file, line, column }` via React fibers, Vue instances, or source map matching                  |
 | `lib/css-source-resolver.ts`     | Resolves element + CSS property → source file/line via stylesheet source maps                                            |
 | `lib/source-map-resolver.ts`     | Low-level source map consumer: `resolvePosition()`, `getSourceContent()`, `findSourceMapUrls()`                          |

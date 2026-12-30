@@ -35,7 +35,7 @@ export {
   RootsListChangedNotificationSchema,
   ListRootsResultSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-export {z as zod} from 'zod';
+export {z as zod} from 'zod/v3';
 export {default as ajv} from 'ajv';
 export {
   Locator,

@@ -15,7 +15,7 @@
     },
     "apps/ext": {
       "name": "peel",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "dependencies": {
         "@fontsource-variable/geist": "^5.2.8",
         "@repo/bridge-protocol": "workspace:*",
@@ -72,7 +72,7 @@
         "ajv": "^8.20.0",
         "json-schema": "^0.4.0",
         "puppeteer-core": "25.0.4",
-        "zod": "^3.22.0",
+        "zod": "4.4.3",
       },
       "devDependencies": {
         "@eslint/js": "^9.35.0",
@@ -83,6 +83,7 @@
         "@rollup/plugin-node-resolve": "^16.0.3",
         "@stylistic/eslint-plugin": "^5.4.0",
         "@types/debug": "^4.1.12",
+        "@types/estree": "1.0.9",
         "@types/filesystem": "^0.0.36",
         "@types/node": "^25.0.0",
         "@types/semver": "^7.7.1",
@@ -3853,8 +3854,6 @@
     "chrome-devtools-mcp/globals": ["globals@17.6.0", "", {}, "sha512-sepffkT8stwnIYbsMBpoCHJuJM5l98FUF2AnE07hfvE0m/qp3R586hw4jF4uadbhvg1ooIdzuu7CsfD2jzCaNA=="],
 
     "chrome-devtools-mcp/typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
-
-    "chrome-devtools-mcp/zod": ["zod@3.25.76", "", {}, "sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ=="],
 
     "chrome-launcher/@types/node": ["@types/node@25.9.1", "", { "dependencies": { "undici-types": ">=7.24.0 <7.24.7" } }, "sha512-xfrlY7UD5rMJk3ZVJP8BNzS28J36YJg+xp+LPXV1TdWxr8uMH5A860QNxYDGQe/ylDSgjxE52Q9VnO7p75tJxg=="],
 

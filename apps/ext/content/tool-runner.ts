@@ -3,6 +3,8 @@ import { toolMetadata } from "@/tools/metadata";
 import { loadTool } from "@/tools/lazy-registry";
 
 interface ActiveTool {
+  config: Record<string, unknown>;
+  activatedAt: number;
   cleanup: () => void;
 }
 
@@ -36,7 +38,11 @@ export class ToolRunner {
       }
 
       const cleanup = definition.run(this.ctx, config);
-      this.activeMap.set(toolId, { cleanup });
+      this.activeMap.set(toolId, {
+        cleanup,
+        config: config ?? {},
+        activatedAt: Date.now(),
+      });
 
       // Dispatch a CustomEvent so in-page observers (e.g. session-replay)
       // can record tool activations without coupling to the runner. The
@@ -95,6 +101,15 @@ export class ToolRunner {
 
   isActive(toolId: string): boolean {
     return this.activeMap.has(toolId);
+  }
+
+  getStates() {
+    return Object.fromEntries(
+      Array.from(this.activeMap, ([toolId, { config, activatedAt }]) => [
+        toolId,
+        { toolId, active: true, config, activatedAt },
+      ]),
+    );
   }
 
   getActiveToolIds(): string[] {

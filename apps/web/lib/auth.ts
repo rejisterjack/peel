@@ -23,8 +23,29 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   callbacks: {
     authorized: authConfig.callbacks?.authorized,
 
-    async jwt({ token, user }) {
-      if (user) {
+    async jwt({ token, user, account }) {
+      // Without an Auth.js adapter an OAuth profile id is not Peel's user id.
+      // Resolve the identity accepted by signIn before issuing the session.
+      if (
+        user &&
+        account &&
+        (account.provider === "google" || account.provider === "github")
+      ) {
+        const local = await prisma.user.findUnique({
+          where: {
+            oauthProvider_oauthId: {
+              oauthProvider: account.provider,
+              oauthId: account.providerAccountId,
+            },
+          },
+          select: { id: true, email: true, emailVerified: true },
+        });
+        if (!local || local.email !== user.email) return null;
+        token.sub = local.id;
+        token.userId = local.id;
+        token.email = local.email;
+        token.emailVerified = local.emailVerified;
+      } else if (user) {
         token.userId = user.id!;
         token.email = user.email!;
         token.emailVerified = user.emailVerified ?? false;

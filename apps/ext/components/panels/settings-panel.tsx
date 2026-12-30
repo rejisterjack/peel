@@ -396,7 +396,11 @@ export function SettingsPanel() {
               onCheckedChange={(v) => {
                 updateVSCodeConfig({ enabled: v });
                 if (v) {
-                  setTimeout(handleVSCodeInit, 100);
+                  handleVSCodeInit();
+                } else {
+                  void chrome.runtime.sendMessage({
+                    type: "VSCODE_DISCONNECT",
+                  });
                 }
               }}
             />
@@ -423,7 +427,9 @@ export function SettingsPanel() {
                 />
                 <p className="text-[0.6rem] text-muted-foreground leading-snug">
                   Required. Run the{" "}
-                  <span className="font-mono">Peel: Copy Bridge Auth Token</span>{" "}
+                  <span className="font-mono">
+                    Peel: Copy Bridge Auth Token
+                  </span>{" "}
                   command in VS Code, then paste the value here and click
                   Reconnect.
                 </p>
@@ -478,7 +484,9 @@ export function SettingsPanel() {
           <Separator />
           <SettingRow>
             <div className="flex flex-col gap-0.5">
-              <Label className="text-xs">Usage telemetry (opt-in Plausible)</Label>
+              <Label className="text-xs">
+                Usage telemetry (opt-in Plausible)
+              </Label>
               <p className="text-[10px] text-muted-foreground">
                 When on, anonymous tool ids are sent to Plausible. No URLs or
                 page content. Off by default.

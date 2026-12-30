@@ -1,4 +1,4 @@
-import * as vscode from 'vscode';
+import * as vscode from "vscode";
 
 const severityMap: Record<string, vscode.DiagnosticSeverity> = {
   error: vscode.DiagnosticSeverity.Error,
@@ -11,7 +11,7 @@ export class FDHDiagnostics {
   private collection: vscode.DiagnosticCollection;
 
   private constructor() {
-    this.collection = vscode.languages.createDiagnosticCollection('Peel');
+    this.collection = vscode.languages.createDiagnosticCollection("Peel");
   }
 
   static init(): FDHDiagnostics {
@@ -33,8 +33,19 @@ export class FDHDiagnostics {
     const byFile = new Map<string, vscode.Diagnostic[]>();
 
     for (const d of diagnostics) {
+      // A browser-only accessibility issue may have a selector but no
+      // source location. It is already readable in the bridge output.
+      if (
+        !d ||
+        typeof d.file !== "string" ||
+        !d.file ||
+        !Number.isInteger(d.line) ||
+        !Number.isInteger(d.column)
+      ) {
+        continue;
+      }
       let uri: vscode.Uri;
-      if (d.file.startsWith('/')) {
+      if (d.file.startsWith("/")) {
         uri = vscode.Uri.file(d.file);
       } else {
         const folders = vscode.workspace.workspaceFolders;
@@ -52,7 +63,7 @@ export class FDHDiagnostics {
         `${d.rule}: ${d.message}`,
         severityMap[d.severity] ?? vscode.DiagnosticSeverity.Warning,
       );
-      diag.source = 'Peel';
+      diag.source = "Peel";
 
       let list = byFile.get(uri.toString());
       if (!list) {

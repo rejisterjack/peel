@@ -31,9 +31,7 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # Vendored Google chrome-devtools-mcp: full upstream suite needs Chrome and
-      # tolerates TS errors in chrome-devtools-frontend (see tsconfig.build.json).
-      # Monorepo gate: build emits the CLI entrypoints.
+      # The full upstream browser suite is separate from this strict build.
       - name: Build
         working-directory: apps/mcp
         env:
@@ -43,7 +41,10 @@ jobs:
 
       - name: Smoke CLI entrypoints
         working-directory: apps/mcp
+        env:
+          CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS: "1"
+          CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS: "1"
         run: |
           test -f build/src/bin/chrome-devtools-mcp.js
           test -f build/src/bin/chrome-devtools.js
-          node -e "require('./build/src/bin/chrome-devtools-mcp.js')" 2>&1 | head -5 || true
+          node build/src/bin/chrome-devtools-mcp.js --version

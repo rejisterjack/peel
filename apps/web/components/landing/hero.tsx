@@ -8,13 +8,12 @@ import { Eyebrow } from "@/components/ui/eyebrow";
 import { TOOL_COUNT } from "@/data/tools";
 import { EASE_OUT_QUART, fadeUp, staggerContainer } from "@/lib/motion";
 
-const DOWNLOAD_URL =
-  "https://github.com/rejisterjack/peel/releases";
+const DOWNLOAD_URL = "https://github.com/rejisterjack/peel/releases";
 const GITHUB_URL = "https://github.com/rejisterjack/peel";
 
 const trustPoints = [
-  "Zero telemetry",
-  "No data collection",
+  "Telemetry off by default",
+  "No account required",
   "MIT licensed",
   "Manifest V3",
 ];
@@ -48,7 +47,7 @@ export function Hero() {
             >
               <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-cyan/12 px-2 py-0.5 text-[11px] font-medium text-brand-cyan">
                 <span className="h-1.5 w-1.5 rounded-full bg-brand-cyan" />
-                v1.2.0
+                Free
               </span>
               Open source on GitHub
               <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />

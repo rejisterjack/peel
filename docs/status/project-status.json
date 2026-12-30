@@ -1,0 +1,42 @@
+[
+  {
+    "feature": "Browser tools and palette",
+    "phase": "P1",
+    "status": "verified-local",
+    "evidence": "680 extension tests. Chromium activated and stopped all 52 tools. DOM outlines, in-page search, tab isolation, denied access and reload were exercised.",
+    "missing": "Detailed output of each tool, optional AI provider and Firefox, Brave and Edge runtime checks.",
+    "source_doc": "SHIP_REPORT.md"
+  },
+  {
+    "feature": "Editor bridge",
+    "phase": "P2",
+    "status": "verified-local",
+    "evidence": "14 bridge and handler tests, three VS Code host tests, authenticated socket tests and content relay tests.",
+    "missing": "A continuous paired browser-to-editor session, manual diff approval and Marketplace publication.",
+    "source_doc": "VISION.md"
+  },
+  {
+    "feature": "Web, accounts and referrals",
+    "phase": "P3",
+    "status": "verified-local",
+    "evidence": "Four migrations, 28 web tests, 26 production browser checks and a disposable account journey with verification, reset, login, referral creation and deletion.",
+    "missing": "Live email delivery, OAuth round trips, production Redis and hosted configuration.",
+    "source_doc": "MASTER_PLAN.md"
+  },
+  {
+    "feature": "Optional agent integration",
+    "phase": "P4",
+    "status": "verified-local",
+    "evidence": "MCP stdio initialized and listed 29 tools. Targeted tests cover tool dispatch and telemetry transformations.",
+    "missing": "Full upstream integration suite and client-specific acceptance.",
+    "source_doc": "MASTER_PLAN.md"
+  },
+  {
+    "feature": "Distribution and hosting",
+    "phase": "P5",
+    "status": "blocked-external",
+    "evidence": "Local Chrome, Firefox and VSIX archives passed integrity checks. Public website returned HTTP 402 DEPLOYMENT_DISABLED on 30 December.",
+    "missing": "Restore production hosting, confirm provider settings, version releases and complete browser store and Marketplace submissions.",
+    "source_doc": "docs/distribution.md"
+  }
+]

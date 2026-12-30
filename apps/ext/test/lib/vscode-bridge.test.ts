@@ -194,7 +194,9 @@ describe("VSCodeBridge", () => {
       payload: { uri: "file:///x.ts", diagnostics: [] },
     });
     expect(handler).toHaveBeenCalledTimes(1);
-    expect((handler.mock.calls[0] as unknown[])[0].type).toBe("PublishDiagnostics");
+    expect((handler.mock.calls[0] as unknown[])[0].type).toBe(
+      "PublishDiagnostics",
+    );
 
     // Unsubscribe works.
     off();
@@ -212,9 +214,30 @@ describe("VSCodeBridge", () => {
     await bridge.connect();
     const sock = FakeWebSocket.instances[0];
     sock.fireOpen();
+    expect(statuses).toEqual([]);
+    sock.fireMessage({ type: "AuthOk" });
     sock.fireClose();
 
     expect(statuses).toEqual([true, false]);
+  });
+
+  it("relays page actions through the paired worker and stops after disconnect", async () => {
+    const send = vi
+      .spyOn(browser.runtime, "sendMessage")
+      .mockResolvedValue({ success: true });
+    bridge.useWorkerConnection(true);
+    bridge.jumpToSource("app.css", 0, 0);
+    expect(send).toHaveBeenCalledWith({
+      type: "VSCODE_MESSAGE",
+      message: {
+        type: "JumpToSource",
+        payload: { file: "app.css", line: 1, column: 0 },
+      },
+    });
+    bridge.useWorkerConnection(false);
+    bridge.jumpToSource("app.css", 4, 0);
+    expect(send).toHaveBeenCalledTimes(1);
+    send.mockRestore();
   });
 
   it("Request frames invoke the registered handler and send a Response", async () => {

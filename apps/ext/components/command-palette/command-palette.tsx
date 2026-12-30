@@ -1,8 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect } from "react";
 import {
   Dialog,
   DialogContent,
-} from '@/components/ui/dialog';
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 import {
   CommandInput,
   CommandList,
@@ -10,20 +12,20 @@ import {
   CommandGroup,
   CommandItem,
   Command,
-} from '@/components/ui/command';
-import { useUIStore } from '@/stores/use-ui-store';
-import { useToolsStore } from '@/stores/use-tools-store';
-import { metadataByCategory } from '@/tools/metadata';
-import type { ToolCategory } from '@/tools/types';
+} from "@/components/ui/command";
+import { useUIStore } from "@/stores/use-ui-store";
+import { useToolsStore } from "@/stores/use-tools-store";
+import { metadataByCategory } from "@/tools/metadata";
+import type { ToolCategory } from "@/tools/types";
 
 const CATEGORY_LABELS: Record<string, string> = {
-  inspection: 'Inspection',
-  css: 'CSS',
-  responsive: 'Responsive',
-  performance: 'Performance',
-  accessibility: 'Accessibility',
-  ai: 'AI & Smart',
-  utility: 'Utilities',
+  inspection: "Inspection",
+  css: "CSS",
+  responsive: "Responsive",
+  performance: "Performance",
+  accessibility: "Accessibility",
+  ai: "AI & Smart",
+  utility: "Utilities",
 };
 
 export function CommandPalette() {
@@ -34,13 +36,13 @@ export function CommandPalette() {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
         toggleCommandPalette();
       }
     };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
   }, [toggleCommandPalette]);
 
   const handleSelect = (toolId: string) => {
@@ -50,7 +52,7 @@ export function CommandPalette() {
 
   const _handleOpenDetail = (toolId: string) => {
     toggleCommandPalette();
-    navigateTo('tool-detail', { toolId });
+    navigateTo("tool-detail", { toolId });
   };
 
   const categories = Object.keys(metadataByCategory) as ToolCategory[];
@@ -58,15 +60,28 @@ export function CommandPalette() {
   return (
     <Dialog open={open} onOpenChange={toggleCommandPalette}>
       <DialogContent className="p-0 gap-0 max-w-[340px]">
+        <DialogTitle className="sr-only">Search tools</DialogTitle>
+        <DialogDescription className="sr-only">
+          Select a tool to toggle it on this page.
+        </DialogDescription>
         <Command className="rounded-lg border-none shadow-none">
-          <CommandInput placeholder="Search tools... (type to filter)" className="text-xs" />
+          <CommandInput
+            placeholder="Search tools... (type to filter)"
+            className="text-xs"
+          />
           <CommandList className="max-h-[300px]">
-            <CommandEmpty className="text-xs py-4">No tools found.</CommandEmpty>
+            <CommandEmpty className="text-xs py-4">
+              No tools found.
+            </CommandEmpty>
             {categories.map((cat) => {
               const tools = metadataByCategory[cat] ?? [];
               if (tools.length === 0) return null;
               return (
-                <CommandGroup key={cat} heading={CATEGORY_LABELS[cat] ?? cat} className="text-xs">
+                <CommandGroup
+                  key={cat}
+                  heading={CATEGORY_LABELS[cat] ?? cat}
+                  className="text-xs"
+                >
                   {tools.map((tool) => (
                     <CommandItem
                       key={tool.id}
@@ -76,7 +91,9 @@ export function CommandPalette() {
                     >
                       <div className="flex-1 min-w-0">
                         <span className="font-medium">{tool.name}</span>
-                        <span className="text-muted-foreground ml-1.5 text-[0.6rem]">{tool.description}</span>
+                        <span className="text-muted-foreground ml-1.5 text-[0.6rem]">
+                          {tool.description}
+                        </span>
                       </div>
                     </CommandItem>
                   ))}

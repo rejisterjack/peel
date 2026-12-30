@@ -10,10 +10,10 @@ import { expect, test } from "@playwright/test";
 test.describe("Landing page", () => {
   test("loads and renders hero", async ({ page }) => {
     await page.goto("/");
-    // The hero is the first big text. We just want the page to render
-    // SOMETHING meaningful, not 404 or a stack trace.
-    await expect(page).toHaveTitle(/Frontend/i);
-    await expect(page.locator("body")).not.toBeEmpty();
+    await expect(page).toHaveTitle(/Peel.*52 Visual Debugging Tools/i);
+    await expect(
+      page.getByRole("heading", { level: 1, name: /frontend/i }),
+    ).toBeVisible();
   });
 
   test("renders navigation", async ({ page }) => {
@@ -75,7 +75,9 @@ test.describe("SEO surface", () => {
 
     const full = await page.request.get("/llms-full.txt");
     expect(full.ok()).toBeTruthy();
-    expect(await full.text()).toContain("## CSS Debugger");
+    const reference = await full.text();
+    expect(reference).toContain("## CSS Inspector");
+    expect(reference.match(/^## /gm)).toHaveLength(52);
 
     const wellKnown = await page.request.get("/.well-known/llms.txt");
     expect(wellKnown.ok()).toBeTruthy();
@@ -99,7 +101,9 @@ test.describe("SEO surface", () => {
     const res = await page.request.get("/sitemap.xml");
     expect(res.ok()).toBeTruthy();
     const xml = await res.text();
-    expect(xml).toContain("/tools/css-debugger");
+    expect(xml).toContain("/tools/css-inspector");
+    expect(xml).not.toContain("/tools/css-debugger");
+    expect(xml.match(/<loc>[^<]+\/tools\//g)).toHaveLength(52);
     expect(xml).toContain("/blog/");
     expect(xml).toContain("/compare/");
   });

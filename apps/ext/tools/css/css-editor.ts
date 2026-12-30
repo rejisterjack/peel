@@ -5,6 +5,7 @@ import {
   attachViewportTracker,
 } from "@/content/overlay-manager";
 import { getBridge } from "@/lib/vscode-bridge";
+import { resolveCSSSource } from "@/lib/css-source-resolver";
 
 interface CSSPropertyDefinition {
   name: string;
@@ -844,41 +845,56 @@ export const cssEditor: ToolDefinition = {
       });
       panel.querySelector(".fdh-ce-copy")?.addEventListener("click", copyCSS);
 
-      panel.querySelector(".fdh-ce-sync")?.addEventListener("click", () => {
-        if (!selectedElement) return;
-        const data = modifiedElements.get(selectedElement);
-        if (!data || data.modifiedStyles.size === 0) return;
+      panel
+        .querySelector(".fdh-ce-sync")
+        ?.addEventListener("click", async () => {
+          if (!selectedElement) return;
+          const data = modifiedElements.get(selectedElement);
+          if (!data || data.modifiedStyles.size === 0) return;
 
-        const bridge = getBridge();
-        if (!bridge.connected) {
-          showNotification("VS Code not connected");
-          return;
-        }
+          const bridge = getBridge();
+          if (!bridge.connected) {
+            showNotification("VS Code not connected");
+            return;
+          }
 
-        const edits: Array<{
-          selector: string;
-          property: string;
-          value: string;
-          oldValue: string;
-        }> = [];
-        data.modifiedStyles.forEach((value, property) => {
-          edits.push({
-            selector: data.selector,
-            property,
-            value,
-            oldValue: data.originalValues.get(property)?.value || "",
+          const edits: Array<{
+            selector: string;
+            property: string;
+            value: string;
+            oldValue: string;
+          }> = [];
+          data.modifiedStyles.forEach((value, property) => {
+            edits.push({
+              selector: data.selector,
+              property,
+              value,
+              oldValue: data.originalValues.get(property)?.value || "",
+            });
           });
-        });
 
-        bridge.send({
-          type: "ApplyCSSEdit",
-          payload: {
-            file: data.selector + ".css",
-            edits,
-          },
+          // A selector is not a filename. Ask the user to confirm the mapped
+          // location, or provide the workspace path when no map is available.
+          const mapped = await resolveCSSSource(
+            selectedElement,
+            edits[0].property,
+          ).catch(() => null);
+          const file = window
+            .prompt("Stylesheet in your VS Code workspace", mapped?.file ?? "")
+            ?.trim();
+          if (!file) return;
+          const result = await browser.runtime
+            .sendMessage({
+              type: "VSCODE_MESSAGE",
+              message: { type: "ApplyCSSEdit", payload: { file, edits } },
+            })
+            .catch(() => null);
+          showNotification(
+            result?.success
+              ? `Sent ${edits.length} edit(s) to VS Code`
+              : "Could not reach VS Code",
+          );
         });
-        showNotification(`Synced ${edits.length} edit(s) to VS Code`);
-      });
 
       panel
         .querySelectorAll(".fdh-ce-text-input, .fdh-ce-number-input")

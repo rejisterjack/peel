@@ -47,15 +47,13 @@ function makeChromeMock() {
     (command: string, tab?: chrome.tabs.Tab) => void
   > = [];
   const onClickedListeners: Array<
-    (
-      info: chrome.contextMenus.OnClickData,
-      tab?: chrome.tabs.Tab,
-    ) => void
+    (info: chrome.contextMenus.OnClickData, tab?: chrome.tabs.Tab) => void
   > = [];
   const storageLocal = new Map<string, unknown>();
   const sentTabs: Array<{ tabId: number; message: unknown }> = [];
   const sentRuntime: unknown[] = [];
 
+  const states = new Map<number, Record<string, unknown>>();
   const chromeMock = {
     storage: {
       local: {
@@ -83,7 +81,19 @@ function makeChromeMock() {
       query: vi.fn(async () => [{ id: 42, url: "https://example.com" }]),
       sendMessage: vi.fn(async (tabId: number, message: unknown) => {
         sentTabs.push({ tabId, message });
-        return {};
+        const { type, toolId, config } = message as {
+          type: string;
+          toolId: string;
+          config?: unknown;
+        };
+        const tools = states.get(tabId) ?? {};
+        if (type === "BG_PING")
+          return { pong: true, activeTools: Object.keys(tools), states: tools };
+        if (type === "BG_ACTIVATE_TOOL")
+          tools[toolId] = { active: true, config };
+        if (type === "BG_DEACTIVATE_TOOL") delete tools[toolId];
+        states.set(tabId, type === "BG_DEACTIVATE_ALL" ? {} : tools);
+        return { success: true };
       }),
       captureVisibleTab: vi.fn(async () => "data:image/png;base64,test"),
       onActivated: { addListener: vi.fn(), removeListener: vi.fn() },
@@ -328,34 +338,63 @@ describe("background message router", () => {
     expect(harness.storageLocal.has("fdh-chat-history")).toBe(false);
   });
 
-  it("POPUP_GET_ALL_TOOL_STATES returns activeTools object", async () => {
-    harness.storageLocal.set("fdh-tools-storage", {
-      state: { activeTools: { "tool-a": { active: true } } },
+  it("keeps tool state per document, including Stop all without a sender tab", async () => {
+    const activate = { type: "POPUP_ACTIVATE_TOOL", toolId: "dom-outliner" };
+    await harness.dispatch({ ...activate, tabId: 7 });
+    await harness.dispatch(activate);
+    expect(await harness.dispatch({ type: "POPUP_DEACTIVATE_ALL" })).toEqual({
+      success: true,
     });
-    const res = await harness.dispatch({ type: "POPUP_GET_ALL_TOOL_STATES" });
-    expect(res).toEqual({ "tool-a": { active: true } });
-  });
-
-  it("POPUP_DEACTIVATE_ALL zeroes every active tool + sends BG_DEACTIVATE_ALL", async () => {
-    harness.storageLocal.set("fdh-tools-storage", {
-      state: { activeTools: { a: { active: true }, b: { active: true } } },
-    });
-
-    const res = await harness.dispatch({ type: "POPUP_DEACTIVATE_ALL" }, {
-      tab: { id: 7 },
-    } as chrome.runtime.MessageSender);
-
-    expect(res).toEqual({ success: true });
     expect(harness.sentTabs).toContainEqual({
-      tabId: 7,
+      tabId: 42,
       message: { type: "BG_DEACTIVATE_ALL" },
     });
+    expect(
+      await harness.dispatch({ type: "POPUP_GET_ALL_TOOL_STATES" }),
+    ).toEqual({});
+    expect(
+      await harness.dispatch({ type: "POPUP_GET_ALL_TOOL_STATES", tabId: 7 }),
+    ).toEqual({
+      "dom-outliner": { active: true },
+    });
+  });
 
-    // After the .then chain runs, storage should be updated.
-    await new Promise((r) => setTimeout(r, 0));
-    const stored = harness.storageLocal.get("fdh-tools-storage") as any;
-    expect(stored.state.activeTools.a.active).toBe(false);
-    expect(stored.state.activeTools.b.active).toBe(false);
+  it("only injects on first use and waits for acknowledgement", async () => {
+    harness.chromeMock.tabs.sendMessage.mockRejectedValueOnce(
+      new Error("no receiver"),
+    );
+    const result = await harness.dispatch({
+      type: "POPUP_ACTIVATE_TOOL",
+      toolId: "dom-outliner",
+    });
+    expect(result).toMatchObject({ success: true, enabled: true });
+    expect(harness.chromeMock.scripting.executeScript).toHaveBeenCalledTimes(1);
+    expect(
+      harness.sentTabs.filter(({ message }) =>
+        (message as { type: string }).type.endsWith("_TOOL"),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("does not claim success when the browser blocks access", async () => {
+    harness.chromeMock.tabs.sendMessage.mockRejectedValueOnce(
+      new Error("no receiver"),
+    );
+    harness.chromeMock.scripting.executeScript.mockRejectedValueOnce(
+      new Error("denied"),
+    );
+    expect(
+      await harness.dispatch({
+        type: "POPUP_ACTIVATE_TOOL",
+        toolId: "dom-outliner",
+      }),
+    ).toMatchObject({
+      success: false,
+      error: expect.stringMatching(/toolbar/),
+    });
+    expect(
+      await harness.dispatch({ type: "POPUP_GET_ALL_TOOL_STATES" }),
+    ).toEqual({});
   });
 
   it("CONTENT_READY acks with success", async () => {
@@ -380,6 +419,7 @@ describe("background message router", () => {
       tabId: 5,
       message: {
         type: "BG_ACTIVATE_TOOL",
+        bridgeConnected: false,
         toolId: "css-inspector",
         config: { mode: "auto" },
       },
@@ -399,9 +439,11 @@ describe("background message router", () => {
 
   // ----- More message cases -------------------------------------------------
 
-  it("POPUP_DEACTIVATE_TOOL forwards BG_DEACTIVATE_TOOL and removes from storage", async () => {
-    harness.storageLocal.set("fdh-tools-storage", {
-      state: { activeTools: { "css-inspector": { active: true } } },
+  it("POPUP_DEACTIVATE_TOOL forwards only the explicit action", async () => {
+    await harness.dispatch({
+      type: "POPUP_ACTIVATE_TOOL",
+      toolId: "css-inspector",
+      tabId: 7,
     });
     await harness.dispatch(
       { type: "POPUP_DEACTIVATE_TOOL", toolId: "css-inspector" },
@@ -415,10 +457,10 @@ describe("background message router", () => {
   });
 
   it("POPUP_GET_TOOL_STATE returns the activeTool entry for the id", async () => {
-    harness.storageLocal.set("fdh-tools-storage", {
-      state: {
-        activeTools: { "color-picker": { active: true, config: { x: 1 } } },
-      },
+    await harness.dispatch({
+      type: "POPUP_ACTIVATE_TOOL",
+      toolId: "color-picker",
+      config: { x: 1 },
     });
     const res = await harness.dispatch({
       type: "POPUP_GET_TOOL_STATE",
@@ -469,6 +511,34 @@ describe("background message router", () => {
     expect(res).toEqual({ success: true });
   });
 
+  it("routes editor requests to the active page and disconnects explicitly", async () => {
+    const { VSCodeBridge } = await import("@/lib/vscode-bridge");
+    const register = vi.spyOn(VSCodeBridge.prototype, "onRequest");
+    await harness.dispatch({
+      type: "VSCODE_INIT_BRIDGE",
+      payload: { port: 18157 },
+    });
+    await vi.waitFor(() => expect(register).toHaveBeenCalledTimes(8));
+    for (const [method, handler] of register.mock.calls) {
+      await handler(method, { selector: "main" });
+      expect(harness.sentTabs).toContainEqual({
+        tabId: 42,
+        message:
+          method === "getPageContext"
+            ? { type: "BG_COLLECT_PAGE_CONTEXT" }
+            : {
+                type: "BG_VSCODE_REQUEST",
+                method,
+                params: { selector: "main" },
+              },
+      });
+    }
+    expect(await harness.dispatch({ type: "VSCODE_DISCONNECT" })).toEqual({
+      success: true,
+    });
+    register.mockRestore();
+  });
+
   it("VSCODE_JUMP_TO_SOURCE acks synchronously", async () => {
     const res = await harness.dispatch({
       type: "VSCODE_JUMP_TO_SOURCE",
@@ -501,14 +571,17 @@ describe("background message router", () => {
 
   // ----- Lifecycle listeners (commands, contextMenus) -----------------------
 
-  it('keyboard command "disable-all-tools" sends BG_DEACTIVATE_ALL and zeroes storage', async () => {
-    harness.storageLocal.set("fdh-tools-storage", {
-      state: { activeTools: { a: { active: true }, b: { active: true } } },
+  it('keyboard command "disable-all-tools" sends BG_DEACTIVATE_ALL for this tab', async () => {
+    await harness.dispatch({
+      type: "POPUP_ACTIVATE_TOOL",
+      toolId: "dom-outliner",
+      tabId: 99,
     });
 
     // The command listener was registered with chrome.commands.onCommand.addListener.
     const cmdListener = (
-      harness.chromeMock.commands.onCommand.addListener as any     ).mock.calls[0]?.[0];
+      harness.chromeMock.commands.onCommand.addListener as any
+    ).mock.calls[0]?.[0];
     expect(cmdListener).toBeTruthy();
     cmdListener("disable-all-tools", { id: 99 });
 
@@ -517,29 +590,39 @@ describe("background message router", () => {
       tabId: 99,
       message: { type: "BG_DEACTIVATE_ALL" },
     });
-    const stored = harness.storageLocal.get("fdh-tools-storage") as any;
-    expect(stored.state.activeTools.a.active).toBe(false);
-    expect(stored.state.activeTools.b.active).toBe(false);
+    expect(
+      await harness.dispatch({ type: "POPUP_GET_ALL_TOOL_STATES", tabId: 99 }),
+    ).toEqual({});
   });
 
-  it("keyboard command for a registered tool toggle invokes handleToggleTool", async () => {
+  it("keyboard command toggles the requested tab", async () => {
     const cmdListener = (
-      harness.chromeMock.commands.onCommand.addListener as any     ).mock.calls[0]?.[0];
+      harness.chromeMock.commands.onCommand.addListener as any
+    ).mock.calls[0]?.[0];
     // "toggle-css-inspector" → COMMAND_TO_TOOL_ID.cssInspector
     cmdListener("toggle-css-inspector", { id: 7 });
-    // handleToggleTool → debouncedToggle → setTimeout(DEBOUNCE_MS=100).
-    await new Promise((r) => setTimeout(r, 250));
-    // BG_ACTIVATE_TOOL or BG_DEACTIVATE_TOOL fires once the debounce clears.
-    const sent = harness.sentTabs.filter((s) => s.tabId === 7);
-    expect(sent.length).toBeGreaterThan(0);
+    await vi.waitFor(() =>
+      expect(harness.sentTabs).toContainEqual({
+        tabId: 7,
+        message: expect.objectContaining({
+          type: "BG_ACTIVATE_TOOL",
+          toolId: "css-inspector",
+        }),
+      }),
+    );
+    cmdListener("toggle-css-inspector", { id: 7 });
+    await vi.waitFor(() =>
+      expect(harness.sentTabs).toContainEqual({
+        tabId: 7,
+        message: { type: "BG_DEACTIVATE_TOOL", toolId: "css-inspector" },
+      }),
+    );
   });
 
-  it('context menu "fdh-disable-all" zeroes active tools + forwards BG_DEACTIVATE_ALL', async () => {
-    harness.storageLocal.set("fdh-tools-storage", {
-      state: { activeTools: { a: { active: true } } },
-    });
+  it('context menu "fdh-disable-all" forwards BG_DEACTIVATE_ALL', async () => {
     const clickListener = (
-      harness.chromeMock.contextMenus.onClicked.addListener as any     ).mock.calls[0]?.[0];
+      harness.chromeMock.contextMenus.onClicked.addListener as any
+    ).mock.calls[0]?.[0];
     clickListener({ menuItemId: "fdh-disable-all" }, { id: 42 });
     await new Promise((r) => setTimeout(r, 0));
     expect(harness.sentTabs).toContainEqual({
@@ -550,7 +633,8 @@ describe("background message router", () => {
 
   it('context menu "fdh-copy-selector" forwards BG_COPY_CSS_SELECTOR', async () => {
     const clickListener = (
-      harness.chromeMock.contextMenus.onClicked.addListener as any     ).mock.calls[0]?.[0];
+      harness.chromeMock.contextMenus.onClicked.addListener as any
+    ).mock.calls[0]?.[0];
     clickListener({ menuItemId: "fdh-copy-selector" }, { id: 11 });
     await new Promise((r) => setTimeout(r, 0));
     expect(harness.sentTabs).toContainEqual({
@@ -559,13 +643,20 @@ describe("background message router", () => {
     });
   });
 
-  it('context menu "fdh-toggle-*" routes through handleToggleTool', async () => {
+  it('context menu "fdh-toggle-*" activates the selected tool', async () => {
     const clickListener = (
-      harness.chromeMock.contextMenus.onClicked.addListener as any     ).mock.calls[0]?.[0];
+      harness.chromeMock.contextMenus.onClicked.addListener as any
+    ).mock.calls[0]?.[0];
     clickListener({ menuItemId: "fdh-toggle-css-inspector" }, { id: 5 });
-    // handleToggleTool debounces 100ms before sending.
-    await new Promise((r) => setTimeout(r, 250));
-    expect(harness.sentTabs.some((s) => s.tabId === 5)).toBe(true);
+    await vi.waitFor(() =>
+      expect(harness.sentTabs).toContainEqual({
+        tabId: 5,
+        message: expect.objectContaining({
+          type: "BG_ACTIVATE_TOOL",
+          toolId: "css-inspector",
+        }),
+      }),
+    );
   });
 
   // ----- Tab lifecycle listeners -------------------------------------------
@@ -580,24 +671,24 @@ describe("background message router", () => {
     expect(harness.chromeMock.action.setBadgeText).toHaveBeenCalled();
   });
 
-  it("tabs.onUpdated with a new url zeroes active tools in storage", async () => {
-    harness.storageLocal.set("fdh-tools-storage", {
-      state: { activeTools: { a: { active: true } } },
-    });
+  it("tabs.onUpdated checks the new document without modifying other tabs", async () => {
     const listener = (harness.chromeMock.tabs.onUpdated.addListener as any).mock
       .calls[0]?.[0];
     listener(7, { url: "https://other.com" }, { id: 7 });
     await new Promise((r) => setTimeout(r, 0));
-    const stored = harness.storageLocal.get("fdh-tools-storage") as any;
-    expect(stored.state.activeTools.a.active).toBe(false);
+    expect(harness.chromeMock.action.setBadgeText).toHaveBeenCalledWith({
+      text: "",
+      tabId: 7,
+    });
   });
 
-  it("tabs.onRemoved calls updateBadge", async () => {
+  it("tabs.onRemoved does not message a closed tab", async () => {
     const listener = (harness.chromeMock.tabs.onRemoved.addListener as any).mock
       .calls[0]?.[0];
+    harness.chromeMock.action.setBadgeText.mockClear();
     listener(99);
     await new Promise((r) => setTimeout(r, 0));
-    expect(harness.chromeMock.action.setBadgeText).toHaveBeenCalled();
+    expect(harness.chromeMock.action.setBadgeText).not.toHaveBeenCalled();
   });
 
   it("tabs.onActivated calls updateBadge for the new tab", async () => {
@@ -785,10 +876,9 @@ describe("background message router", () => {
   });
 
   it("answers profiler tab id requests", async () => {
-    const res = await harness.dispatch(
-      { type: "FDH_PROFILER_GET_TAB_ID" },
-      { tab: { id: 7 } } as chrome.runtime.MessageSender,
-    );
+    const res = await harness.dispatch({ type: "FDH_PROFILER_GET_TAB_ID" }, {
+      tab: { id: 7 },
+    } as chrome.runtime.MessageSender);
     expect(res).toEqual({ tabId: 7 });
   });
 
@@ -805,17 +895,18 @@ describe("background message router", () => {
     expect(applied).toEqual({ ok: true });
     expect(harness.chromeMock.debugger.sendCommand).toHaveBeenCalled();
 
-    const cleared = await harness.dispatch(
-      { type: "CLEAR_DEVICE_METRICS" },
-      { tab: { id: 7 } } as chrome.runtime.MessageSender,
-    );
+    const cleared = await harness.dispatch({ type: "CLEAR_DEVICE_METRICS" }, {
+      tab: { id: 7 },
+    } as chrome.runtime.MessageSender);
     expect(cleared).toEqual({ ok: true });
     expect(harness.chromeMock.debugger.detach).toHaveBeenCalled();
   });
 
   it("covers menu, command, and devtools routing", async () => {
     harness.chromeMock.tabs.sendMessage.mockRejectedValue(new Error("closed"));
-    harness.chromeMock.runtime.sendMessage.mockRejectedValue(new Error("closed"));
+    harness.chromeMock.runtime.sendMessage.mockRejectedValue(
+      new Error("closed"),
+    );
     harness.onInstalledListeners.forEach((listener) => listener());
     harness.onCommandListeners.forEach((listener) =>
       listener("disable-all-tools", { id: 7 } as chrome.tabs.Tab),
@@ -837,10 +928,9 @@ describe("background message router", () => {
       { type: "POPUP_ACTIVATE_TOOL", toolId: "dom-outliner" },
       {} as chrome.runtime.MessageSender,
     );
-    await harness.dispatch(
-      { type: "POPUP_DEACTIVATE_ALL" },
-      { tab: { id: 7 } } as chrome.runtime.MessageSender,
-    );
+    await harness.dispatch({ type: "POPUP_DEACTIVATE_ALL" }, {
+      tab: { id: 7 },
+    } as chrome.runtime.MessageSender);
     await harness.dispatch(
       { type: "DEVTOOLS_ACTIVATE_TOOL", toolId: "dom-outliner", tabId: 7 },
       {} as chrome.runtime.MessageSender,

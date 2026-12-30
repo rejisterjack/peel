@@ -1,0 +1,101 @@
+[
+  {
+    "id": "PEEL-01",
+    "phase": "P1",
+    "source_feature": "Browser tools and palette",
+    "title": "Route one user action per document",
+    "app": "ext",
+    "type": "implementation",
+    "files": [
+      "apps/ext/entrypoints/background.ts",
+      "apps/ext/entrypoints/content.ts",
+      "apps/ext/lib/host-permissions.ts",
+      "apps/ext/stores/use-tools-store.ts"
+    ],
+    "depends_on": [],
+    "acceptance_criteria": "An ungranted page stays untouched. Stop all and navigation reset only the targeted document.",
+    "estimate": "1 day"
+  },
+  {
+    "id": "PEEL-02",
+    "phase": "P1",
+    "source_feature": "Browser tools and palette",
+    "title": "Verify both browser packages and the tool catalog",
+    "app": "ext",
+    "type": "test",
+    "files": [
+      "apps/ext/wxt.config.ts",
+      "apps/web/scripts/extension-smoke.mjs",
+      "apps/ext/test/e2e/manifest-smoke.test.ts"
+    ],
+    "depends_on": ["PEEL-01"],
+    "acceptance_criteria": "Manifest V3 archives contain no automatic site scripts. All 52 tools start and stop in Chromium.",
+    "estimate": "4 hours"
+  },
+  {
+    "id": "PEEL-03",
+    "phase": "P2",
+    "source_feature": "Editor bridge",
+    "title": "Connect page actions to the paired editor",
+    "app": "vsx",
+    "type": "implementation",
+    "files": [
+      "apps/ext/lib/vscode-bridge.ts",
+      "apps/vsx/.vscode-test.mjs",
+      "apps/vsx/src/test/extension.test.ts",
+      "apps/vsx/package.json"
+    ],
+    "depends_on": ["PEEL-01"],
+    "acceptance_criteria": "Worker relays authenticated actions. Isolated editor host jumps, edits and publishes a diagnostic. VSIX builds.",
+    "estimate": "1 day"
+  },
+  {
+    "id": "PEEL-04",
+    "phase": "P3",
+    "source_feature": "Web, accounts and referrals",
+    "title": "Repair account navigation and session identity",
+    "app": "web",
+    "type": "implementation",
+    "files": [
+      "apps/web/lib/auth.ts",
+      "apps/web/test/oauth-session.test.ts",
+      "apps/web/components/ui/auth-shell.tsx",
+      "apps/web/e2e/landing.spec.ts"
+    ],
+    "depends_on": [],
+    "acceptance_criteria": "Auth pages have headings. OAuth uses the linked database id. Production web and local account checks pass.",
+    "estimate": "1 day"
+  },
+  {
+    "id": "PEEL-05",
+    "phase": "P4",
+    "source_feature": "Optional agent integration",
+    "title": "Validate the optional MCP server",
+    "app": "mcp",
+    "type": "verification",
+    "files": [
+      "apps/mcp/package.json",
+      "apps/mcp/src/third_party/index.ts",
+      "bun.lock"
+    ],
+    "depends_on": [],
+    "acceptance_criteria": "Server builds and answers initialize and tools/list with data collection disabled.",
+    "estimate": "4 hours"
+  },
+  {
+    "id": "PEEL-06",
+    "phase": "P5",
+    "source_feature": "Distribution and hosting",
+    "title": "Restore production and publish approved releases",
+    "app": "distribution",
+    "type": "release",
+    "files": [
+      "docs/distribution.md",
+      "apps/ext/docs/store-listing.md",
+      "apps/web/DEPLOY.md"
+    ],
+    "depends_on": ["PEEL-02", "PEEL-03", "PEEL-04", "PEEL-05"],
+    "acceptance_criteria": "Production serves a healthy page and database check. Live email and OAuth work. Approved versions and listing URLs are recorded.",
+    "estimate": "1 day plus external review"
+  }
+]

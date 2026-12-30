@@ -48,7 +48,7 @@ export function PopupShell({ children }: { children: ReactNode }) {
       <div className="flex items-center justify-between px-4 py-2.5 shrink-0">
         <div className="flex items-center gap-2">
           <div className="flex size-5 items-center justify-center rounded bg-primary text-primary-foreground">
-            <span className="text-[0.55rem] font-bold leading-none">F</span>
+            <span className="text-[0.55rem] font-bold leading-none">P</span>
           </div>
           <span className="text-xs font-semibold tracking-tight">Peel</span>
         </div>

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { WebSocket } from "ws";
 import { BridgeServer } from "../server";
 
-const TEST_PORT = 9457;
+const TEST_PORT = Number(process.env.PEEL_TEST_PORT ?? 9457);
 const TEST_TOKEN = "test-bridge-token-aaaaaaaaaaaaaaaa";
 
 function waitForListen(port: number): Promise<void> {

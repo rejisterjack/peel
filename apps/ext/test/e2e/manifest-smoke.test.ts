@@ -10,10 +10,7 @@ import { loadTool } from "../../tools/lazy-registry";
  * catch manifest/permission/catalog regressions after `bun run build`.
  */
 describe("extension build smoke", () => {
-  const manifestPath = join(
-    process.cwd(),
-    ".output/chrome-mv3/manifest.json",
-  );
+  const manifestPath = join(process.cwd(), ".output/chrome-mv3/manifest.json");
 
   it("toolCount matches product claim (52)", () => {
     expect(toolCount).toBe(52);
@@ -47,7 +44,11 @@ describe("extension build smoke", () => {
       optional_host_permissions?: string[];
       host_permissions?: string[];
       permissions?: string[];
+      content_scripts?: unknown[];
+      manifest_version: number;
     };
+    expect(manifest.manifest_version).toBe(3);
+    expect(manifest.content_scripts ?? []).toHaveLength(0);
     expect(manifest.permissions).toContain("activeTab");
     expect(manifest.optional_host_permissions?.length).toBeGreaterThan(0);
     expect(manifest.host_permissions ?? []).toHaveLength(0);
@@ -68,10 +69,14 @@ describe("extension build smoke", () => {
       optional_host_permissions?: string[];
       host_permissions?: string[];
       permissions?: string[];
+      content_scripts?: unknown[];
+      manifest_version: number;
     };
     expect(manifest.browser_specific_settings?.gecko?.id).toBe(
       "peel@rejisterjack.com",
     );
+    expect(manifest.manifest_version).toBe(3);
+    expect(manifest.content_scripts ?? []).toHaveLength(0);
     expect(manifest.permissions).toContain("activeTab");
     expect(manifest.host_permissions ?? []).toHaveLength(0);
     if (manifest.optional_host_permissions) {
