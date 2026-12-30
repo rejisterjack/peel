@@ -96,3 +96,7 @@ Direct builds write archives under `apps/ext/.output/` and `apps/vsx/`. Web and 
 ## Remaining conditions
 
 The public website at https://peel.rejisterjack.com/ returned HTTP 402 and Vercel’s `DEPLOYMENT_DISABLED` header on 30 December. Restore the deployment and verify live health, managed rate limiting, OAuth callbacks and email delivery before announcing availability. OAuth identity tests used fixtures. Email delivery and AI provider requests used no live credentials. Repeatable native macOS VS Code testing, native macOS Firefox, Edge and Brave runtime behavior, cross-browser profiling, system clipboard transfer, manual confirmation button clicks and signed distribution remain unverified. Browser stores and Marketplace require authorized publication and release versioning. The website build reported Auth.js dependency warnings about Edge compression APIs. Extension tests emitted a Vitest and coverage package patch-version warning. Neither prevented the checks above.
+
+## Latest release evidence
+
+[Production readiness](PRODUCTION_READINESS.md) · [Feature matrix](FEATURE_TEST_MATRIX.md) · [Release checklist](RELEASE_CHECKLIST.md)

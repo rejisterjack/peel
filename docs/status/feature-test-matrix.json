@@ -1,0 +1,106 @@
+[
+  {
+    "id": "peel-001",
+    "feature": "Browser tools and palette",
+    "phase": "P1",
+    "source": "docs/status/project-status.json#/0",
+    "source_doc": "SHIP_REPORT.md",
+    "tasks": ["PEEL-01", "PEEL-02"],
+    "implementation": [
+      "apps/ext/entrypoints/background.ts",
+      "apps/ext/entrypoints/content.ts",
+      "apps/ext/lib/host-permissions.ts",
+      "apps/ext/stores/use-tools-store.ts",
+      "apps/ext/wxt.config.ts",
+      "apps/web/scripts/extension-smoke.mjs"
+    ],
+    "verification": [
+      "apps/ext/test/entrypoints/background.test.ts",
+      "apps/ext/test/content/tool-runner.test.ts",
+      "apps/web/scripts/extension-smoke.mjs",
+      "apps/web/scripts/profiler-smoke.mjs"
+    ],
+    "status": "manual_review"
+  },
+  {
+    "id": "peel-002",
+    "feature": "Editor bridge",
+    "phase": "P2",
+    "source": "docs/status/project-status.json#/1",
+    "source_doc": "VISION.md",
+    "tasks": ["PEEL-03"],
+    "implementation": [
+      "apps/ext/lib/vscode-bridge.ts",
+      "apps/vsx/.vscode-test.mjs",
+      "apps/vsx/package.json",
+      "apps/ext/lib/secrets.ts",
+      "apps/ext/tools/css/css-editor.ts",
+      "apps/web/scripts/extension-smoke.mjs"
+    ],
+    "verification": [
+      "apps/vsx/src/test/extension.test.ts",
+      "apps/vsx/src/test/handlers.test.ts",
+      "apps/vsx/src/test/server.test.ts"
+    ],
+    "status": "manual_review"
+  },
+  {
+    "id": "peel-003",
+    "feature": "Web, accounts and referrals",
+    "phase": "P3",
+    "source": "docs/status/project-status.json#/2",
+    "source_doc": "MASTER_PLAN.md",
+    "tasks": ["PEEL-04"],
+    "implementation": [
+      "apps/web/lib/auth.ts",
+      "apps/web/components/ui/auth-shell.tsx",
+      "apps/web/lib/rate-limit.ts",
+      "apps/web/lib/email.ts",
+      "apps/web/app/api/auth/register/route.ts",
+      "apps/web/app/api/verify-email/route.ts"
+    ],
+    "verification": [
+      "apps/web/test/account-flow.test.ts",
+      "apps/web/test/logger.test.ts",
+      "apps/web/test/oauth-session.test.ts",
+      "apps/web/test/rate-limit.test.ts",
+      "apps/web/test/referrals.test.ts",
+      "apps/web/test/sentry.test.ts",
+      "apps/web/test/seo.test.ts"
+    ],
+    "status": "external_required"
+  },
+  {
+    "id": "peel-004",
+    "feature": "Optional agent integration",
+    "phase": "P4",
+    "source": "docs/status/project-status.json#/3",
+    "source_doc": "MASTER_PLAN.md",
+    "tasks": ["PEEL-05"],
+    "implementation": [
+      "apps/mcp/package.json",
+      "apps/mcp/src/third_party/index.ts",
+      "bun.lock"
+    ],
+    "verification": [
+      "apps/mcp/tests/McpContext.test.ts",
+      "apps/mcp/tests/McpResponse.test.ts"
+    ],
+    "status": "manual_review"
+  },
+  {
+    "id": "peel-005",
+    "feature": "Distribution and hosting",
+    "phase": "P5",
+    "source": "docs/status/project-status.json#/4",
+    "source_doc": "docs/distribution.md",
+    "tasks": ["PEEL-06"],
+    "implementation": [
+      "docs/distribution.md",
+      "apps/ext/docs/store-listing.md",
+      "apps/web/DEPLOY.md"
+    ],
+    "verification": ["apps/ext/test/e2e/manifest-smoke.test.ts"],
+    "status": "external_required"
+  }
+]

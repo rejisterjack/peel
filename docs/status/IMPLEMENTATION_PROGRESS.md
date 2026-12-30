@@ -9,3 +9,7 @@
 - **PEEL-06 blocked externally.** Hosting is disabled. No provider authorization, deployment, store submission, push or tag was attempted.
 
 The [verification log](RELEASE_VERIFICATION.md) describes the limits of these results. The November report is historical.
+
+## Latest release evidence
+
+[Production readiness](PRODUCTION_READINESS.md) · [Feature matrix](FEATURE_TEST_MATRIX.md) · [Release checklist](RELEASE_CHECKLIST.md)

@@ -1,0 +1,288 @@
+{
+  "product": "peel",
+  "commit": "7c8aaf5c28160dade7e0228fe3ef06435c566785",
+  "branch": "dev",
+  "date": "2026-12-30",
+  "mode": "all",
+  "platform": "macOS arm64",
+  "local_result": "passed",
+  "release_decision": "hold",
+  "public_probes": [
+    {
+      "url": "https://peel.rejisterjack.com/",
+      "utc": "2026-12-30T13:21:58+00:00",
+      "http": 402,
+      "curl_exit": 0,
+      "provider": ["x-vercel-error: DEPLOYMENT_DISABLED"]
+    }
+  ],
+  "remaining": [
+    "The homepage returned HTTP 402 with DEPLOYMENT_DISABLED. Verify the project restriction with the hosting provider before promotion.",
+    "Finish the supported browser matrix and real editor interaction checks. Verify website OAuth, mail and quota settings. Match signed ZIP and VSIX versions and checksums to the reviewed commit before store submission.",
+    "Establish the coverage targets for the full product and its critical modules. Complete sustained load, supported-platform and recovery exercises on the release build.",
+    "Confirm CI and deployment provenance at the approved release revision."
+  ],
+  "steps": [
+    {
+      "name": "archive",
+      "seconds": 0.064,
+      "exit_code": 0
+    },
+    {
+      "name": "checkout",
+      "seconds": 0.076,
+      "exit_code": 0
+    },
+    {
+      "name": "install",
+      "seconds": 8.884,
+      "exit_code": 0
+    },
+    {
+      "name": "bridge-protocol-lint",
+      "seconds": 0.588,
+      "exit_code": 0
+    },
+    {
+      "name": "bridge-protocol-types",
+      "seconds": 0.384,
+      "exit_code": 0
+    },
+    {
+      "name": "profiler-contract-lint",
+      "seconds": 0.31,
+      "exit_code": 0
+    },
+    {
+      "name": "profiler-contract-types",
+      "seconds": 0.429,
+      "exit_code": 0
+    },
+    {
+      "name": "profiler-analyzer-lint",
+      "seconds": 0.392,
+      "exit_code": 0
+    },
+    {
+      "name": "profiler-analyzer-types",
+      "seconds": 0.245,
+      "exit_code": 0
+    },
+    {
+      "name": "ext-lint",
+      "seconds": 2.147,
+      "exit_code": 0
+    },
+    {
+      "name": "ext-types",
+      "seconds": 2.16,
+      "exit_code": 0
+    },
+    {
+      "name": "vsx-lint",
+      "seconds": 0.326,
+      "exit_code": 0
+    },
+    {
+      "name": "web-lint",
+      "seconds": 0.888,
+      "exit_code": 0
+    },
+    {
+      "name": "web-types",
+      "seconds": 1.585,
+      "exit_code": 0
+    },
+    {
+      "name": "ext-unit",
+      "seconds": 13.143,
+      "exit_code": 0
+    },
+    {
+      "name": "analysis",
+      "seconds": 0.016,
+      "exit_code": 0
+    },
+    {
+      "name": "editor-unit",
+      "seconds": 1.223,
+      "exit_code": 0
+    },
+    {
+      "name": "chromium-install",
+      "seconds": 0.291,
+      "exit_code": 0
+    },
+    {
+      "name": "chrome-package",
+      "seconds": 1.49,
+      "exit_code": 0
+    },
+    {
+      "name": "firefox-package",
+      "seconds": 1.703,
+      "exit_code": 0
+    },
+    {
+      "name": "chrome-integrity",
+      "seconds": 0.025,
+      "exit_code": 0
+    },
+    {
+      "name": "chrome-extract",
+      "seconds": 0.032,
+      "exit_code": 0
+    },
+    {
+      "name": "firefox-integrity",
+      "seconds": 0.022,
+      "exit_code": 0
+    },
+    {
+      "name": "firefox-extract",
+      "seconds": 0.034,
+      "exit_code": 0
+    },
+    {
+      "name": "sources-integrity",
+      "seconds": 0.015,
+      "exit_code": 0
+    },
+    {
+      "name": "manifest",
+      "seconds": 0.599,
+      "exit_code": 0
+    },
+    {
+      "name": "firefox-runtime",
+      "seconds": 4.276,
+      "exit_code": 0
+    },
+    {
+      "name": "size-budget",
+      "seconds": 0.012,
+      "exit_code": 0
+    },
+    {
+      "name": "chromium-runtime",
+      "seconds": 5.337,
+      "exit_code": 0
+    },
+    {
+      "name": "profiler-benchmark",
+      "seconds": 0.049,
+      "exit_code": 0
+    },
+    {
+      "name": "editor-host",
+      "seconds": 6.226,
+      "exit_code": 0
+    },
+    {
+      "name": "vsix-package",
+      "seconds": 1.588,
+      "exit_code": 0
+    },
+    {
+      "name": "vsix-integrity",
+      "seconds": 0.005,
+      "exit_code": 0
+    },
+    {
+      "name": "mcp-lint",
+      "seconds": 24.028,
+      "exit_code": 0
+    },
+    {
+      "name": "mcp-check-types",
+      "seconds": 10.171,
+      "exit_code": 0
+    },
+    {
+      "name": "mcp-build",
+      "seconds": 16.661,
+      "exit_code": 0
+    },
+    {
+      "name": "mcp-unit",
+      "seconds": 0.804,
+      "exit_code": 0
+    },
+    {
+      "name": "mcp-version",
+      "seconds": 0.615,
+      "exit_code": 0
+    },
+    {
+      "name": "postgres",
+      "seconds": 0.12,
+      "exit_code": 0
+    },
+    {
+      "name": "postgres-ready",
+      "seconds": 1.069,
+      "exit_code": 0
+    },
+    {
+      "name": "migrations",
+      "seconds": 1.001,
+      "exit_code": 0
+    },
+    {
+      "name": "web-integration",
+      "seconds": 2.057,
+      "exit_code": 0
+    },
+    {
+      "name": "web-build",
+      "seconds": 24.482,
+      "exit_code": 0
+    },
+    {
+      "name": "web-ready",
+      "seconds": 1.108,
+      "exit_code": 0
+    },
+    {
+      "name": "web-e2e",
+      "seconds": 8.915,
+      "exit_code": 0
+    },
+    {
+      "name": "auth-runtime",
+      "seconds": 0.016,
+      "exit_code": 0
+    },
+    {
+      "name": "postgres-stop",
+      "seconds": 0.152,
+      "exit_code": 0
+    }
+  ],
+  "step_seconds": 145.763,
+  "observations": "684 browser extension tests, 13 analyzer tests, 13 bridge tests and five archive checks. The separate Linux Firefox check exercises DOM Outliner and Stop All. The release path uses an isolated Linux VS Code instance for five editor-host tests. The native macOS editor timed out on repeated runs. Recheck it before release. The same run passed 34 web checks with PostgreSQL, 26 Chromium journeys and 29 MCP tests.",
+  "test_counts": {},
+  "coverage_percent": {
+    "lines": 90.78,
+    "branches": 71.14,
+    "scope": "Extension Vitest coverage for 684 tests in 80 files. Editor, web, MCP and shared packages are outside this profile."
+  },
+  "performance_note": "The isolated profiler captured 200 synthetic 100-component commits. Capture p50 was 0.0367 ms and p95 was 0.0681 ms. Aggregate analysis took 16.94 ms. The Chrome directory measured 3,828 KiB against the 8,192 KiB budget.",
+  "benchmark_samples_ns": {},
+  "artifact_sha256": {
+    "fdh-vsx-0.0.1.vsix": "bf7719fbfe72dd841449aafc38affc298e3c545acae045929f886622d4a4e527",
+    "peel-1.0.1-chrome.zip": "ffc519d38b10b928395a1082890af97e4ff296fd459923bfb041ba721ef945d7",
+    "peel-1.0.1-firefox.zip": "ffa6109600d421d43376c03a4bed55b052f3dee778b8308e06e6f1bd375a7a92",
+    "peel-1.0.1-sources.zip": "9deaa8fce3f35df4bdf92ad38a078e805ba9e8c3c08b3c536f57694b4618f87f"
+  },
+  "features": {
+    "total": 5,
+    "by_review": {
+      "manual_review": 3,
+      "external_required": 2
+    }
+  },
+  "task_count": 6,
+  "runner_result_sha256": "248c634ab62303046a7527a513357681c20c4749175c3ba318b117e9717f107c",
+  "other_changes_since_run": ["docs/status/RELEASE_VERIFICATION.md"]
+}

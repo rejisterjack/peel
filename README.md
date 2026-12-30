@@ -124,9 +124,9 @@ For per-app deep dives, see:
 
 ## CI/CD
 
-Workflows run only on a push to `main`. A pull request, any other branch, a tag push, a schedule, and a manual run do not start CI or CD. The only deploy target is production. Vercel builds `apps/web` only when the git ref is `main`.
+The browser extension, editor extension and web checks run on matching pushes to `dev` and `main` and on matching pull requests. Other workflows, including publication, run on pushes to `main` subject to their own path and release conditions. Vercel builds `apps/web` for production from `main`.
 
-A production publish runs on that same push when the commit subject matches the package version: `release: ext-v1.2.3` for the Chrome extension, or `release: vsx-v1.2.3` for the VS Code extension. Any other push to `main` runs checks only. Pushing a tag does not start a workflow. Path filters still apply, so a main push runs a workflow only when it touches that workflow's paths.
+A production publish runs on a push to `main` when the commit subject matches the package version: `release: ext-v1.2.3` for the Chrome extension, or `release: vsx-v1.2.3` for the VS Code extension. Any other push to `main` runs checks only. Pushing a tag does not start a workflow. Path filters still apply, so a main push runs a workflow only when it touches that workflow's paths.
 
 ## License
 
